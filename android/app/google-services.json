@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "798646280682",
+    "project_id": "robinamarriageapk",
+    "storage_bucket": "robinamarriageapk.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:798646280682:android:66b8b46c00c86b699b9293",
+        "android_client_info": {
+          "package_name": "com.robinaa.robina_matromoniall"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "798646280682-higsu2q146nihvu20cmg7iubag4sebge.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.robinaa.robina_matromoniall",
+            "certificate_hash": "c2e8d77a95d17181c10b8f9aaeefa8a70352f922"
+          }
+        },
+        {
+          "client_id": "798646280682-ho5ndejnaaip7uqgjoqn72ult5347d1u.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDwRqKyVraR5qiHMNaQx20dmPk_an3kfwE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "798646280682-ho5ndejnaaip7uqgjoqn72ult5347d1u.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

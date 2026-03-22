@@ -13,6 +13,7 @@ class ApiConstants {
   static const String changePassword = '/auth/change-password';
   static const String deleteAccount = '/auth/delete-account';
   static const String me = '/auth/me';
+  static const String googleSignIn = '/auth/google-signin'; // ✅ Google Sign In
 
   // Profile
   static const String profileMe = '/profile/me';

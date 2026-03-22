@@ -15,8 +15,9 @@ import '../matches/matches_screen.dart';
 import '../inbox/inbox_screen.dart';
 import '../filter/filter_screen.dart';
 import '../profile/my_profile_screen.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 
-// ✅ Global call state
+
 class CallState extends ChangeNotifier {
   bool _isInCall = false;
   String _calleeName = '';
@@ -60,10 +61,27 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    // ✅ Notification permission + token
+    _setupNotifications();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<ProfileProvider>().loadMyProfile();
       _loadDotCounts();
     });
+  }
+
+  // 🔥 NEW FUNCTION
+  Future<void> _setupNotifications() async {
+    try {
+      FirebaseMessaging messaging = FirebaseMessaging.instance;
+      // ✅ Permission request
+      await messaging.requestPermission();
+      // ✅ Get token
+      String? token = await messaging.getToken();
+      print("🔥 HOME TOKEN: $token");
+      // 👉 NEXT: backend ko bhejna (next step)
+    } catch (e) {
+      print("Notification error: $e");
+    }
   }
 
   Future<void> _loadDotCounts() async {

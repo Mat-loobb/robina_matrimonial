@@ -29,7 +29,6 @@ class _InboxScreenState extends State<InboxScreen>
   bool _isLoading = true;
   bool _hasError = false;
 
-  // ✅ Calls tab unread missed calls
   bool _hasUnreadMissedCalls = false;
 
   WebSocketChannel? _wsChannel;
@@ -40,12 +39,10 @@ class _InboxScreenState extends State<InboxScreen>
   void initState() {
     super.initState();
     _tabController = TabController(length: 3, vsync: this);
-    // ✅ Calls tab open hone pe dot hatao
     _tabController.addListener(() {
       if (_tabController.index == 2 && _hasUnreadMissedCalls) {
         setState(() => _hasUnreadMissedCalls = false);
       }
-      // ✅ All Chats tab open hone pe — reload karo
       if (_tabController.index == 0) {
         _loadConversations();
       }
@@ -122,17 +119,11 @@ class _InboxScreenState extends State<InboxScreen>
           Navigator.pop(context);
           if (callType == 'video') {
             Navigator.of(context).push(MaterialPageRoute(
-              builder: (_) => VideoCallScreen(
-                calleeName: callerName,
-                channelName: channelName,
-              ),
+              builder: (_) => VideoCallScreen(calleeName: callerName, channelName: channelName),
             ));
           } else {
             Navigator.of(context).push(MaterialPageRoute(
-              builder: (_) => AudioCallScreen(
-                calleeName: callerName,
-                channelName: channelName,
-              ),
+              builder: (_) => AudioCallScreen(calleeName: callerName, channelName: channelName),
             ));
           }
         },
@@ -141,7 +132,6 @@ class _InboxScreenState extends State<InboxScreen>
     );
   }
 
-  // ✅ Check unread missed calls
   Future<void> _checkMissedCalls() async {
     try {
       final response = await ApiClient.get('/calls/history');
@@ -326,7 +316,6 @@ class _InboxScreenState extends State<InboxScreen>
                     ],
                   ),
                 ),
-                // ✅ Calls tab dot
                 Tab(
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -362,9 +351,7 @@ class _InboxScreenState extends State<InboxScreen>
               children: [
                 _buildChatList(_filtered),
                 _buildChatList(_unread),
-                _CallsHistoryTab(
-                  onAllSeen: () => setState(() => _hasUnreadMissedCalls = false),
-                ),
+                _CallsHistoryTab(onAllSeen: () => setState(() => _hasUnreadMissedCalls = false)),
               ],
             ),
           ),
@@ -482,10 +469,7 @@ class _CallsHistoryTabState extends State<_CallsHistoryTab> {
   bool _isLoading = true;
 
   @override
-  void initState() {
-    super.initState();
-    _loadHistory();
-  }
+  void initState() { super.initState(); _loadHistory(); }
 
   Future<void> _loadHistory() async {
     setState(() => _isLoading = true);
@@ -500,7 +484,6 @@ class _CallsHistoryTabState extends State<_CallsHistoryTab> {
     } catch (_) { if (mounted) setState(() => _isLoading = false); }
   }
 
-  // ✅ FIX 1 — UTC to Pakistan time + 12hr AM/PM
   String _formatTime(String? timeStr) {
     if (timeStr == null) return '';
     try {
@@ -553,7 +536,6 @@ class _CallsHistoryTabState extends State<_CallsHistoryTab> {
           final time = _formatTime(call['created_at']);
           final duration = _formatDuration(call['duration_seconds']);
           final isMissed = status == 'missed' && !isOutgoing;
-          // ✅ Unread missed call dot
           final isUnread = isMissed && (call['is_seen'] == false || call['is_seen'] == null);
 
           Color statusColor = isMissed ? AppColors.error : isOutgoing ? AppColors.primary : AppColors.success;
@@ -563,10 +545,8 @@ class _CallsHistoryTabState extends State<_CallsHistoryTab> {
             onTap: () {
               if (isUnread) {
                 setState(() => _calls[i]['is_seen'] = true);
-                // ✅ Sari missed calls seen ho gayi? Parent ko notify karo
                 final stillUnread = _calls.any((c) =>
-                c['status'] == 'missed' &&
-                    c['is_outgoing'] == false &&
+                c['status'] == 'missed' && c['is_outgoing'] == false &&
                     (c['is_seen'] == false || c['is_seen'] == null));
                 if (!stillUnread) widget.onAllSeen?.call();
               }
@@ -677,7 +657,6 @@ class _ChatTileState extends State<_ChatTile> {
     );
   }
 
-  // ✅ FIX 1 — UTC to Pakistan time + 12hr AM/PM
   String _formatTime(String? timeStr) {
     if (timeStr == null) return '';
     try {
@@ -726,6 +705,7 @@ class _ChatTileState extends State<_ChatTile> {
                 backgroundImage: photoUrl != null && photoUrl != '' ? NetworkImage(photoUrl) : null,
                 child: photoUrl == null || photoUrl == '' ? Text(name[0].toUpperCase(),
                     style: const TextStyle(fontFamily: 'Inter', fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.primary)) : null),
+            // ✅ Sirf ek green dot — online ho tab
             if (isOnline) Positioned(bottom: 1, right: 1, child: Container(width: 10, height: 10,
                 decoration: BoxDecoration(color: AppColors.success, shape: BoxShape.circle, border: Border.all(color: AppColors.white, width: 1.5)))),
           ]),
@@ -739,6 +719,7 @@ class _ChatTileState extends State<_ChatTile> {
                   fontWeight: hasUnread ? FontWeight.w600 : FontWeight.w400)),
             ]),
             const SizedBox(height: 3),
+            // ✅ Sirf last message — last seen NAHI
             Row(children: [
               Expanded(child: Text(lastMsg.isEmpty ? 'Tap to start chatting' : lastMsg,
                   style: TextStyle(fontFamily: 'Inter', fontSize: 12,
@@ -793,11 +774,10 @@ class _ChatScreenState extends State<ChatScreen> {
   String? _myUserId;
   String _conversationId = '';
 
-  // ✅ FIX 3 — 24 ghante mein 5 msgs limit
   static const int _freeMessageLimit = 5;
   int _messagesSentToday = 0;
   bool _isPremium = false;
-  DateTime? _limitResetTime; // 24 ghante baad reset
+  DateTime? _limitResetTime;
 
   WebSocketChannel? _channel;
   StreamSubscription? _wsSub;
@@ -849,7 +829,6 @@ class _ChatScreenState extends State<ChatScreen> {
       final msgs = List<Map<String, dynamic>>.from(result['data'] ?? []);
       setState(() {
         _messages = msgs;
-        // ✅ FIX 3 — aaj ke msgs count karo
         final today = DateTime.now();
         final todayMsgs = msgs.where((m) {
           if (m['sender_id'] != _myUserId) return false;
@@ -857,23 +836,17 @@ class _ChatScreenState extends State<ChatScreen> {
             DateTime dt = DateTime.parse(m['created_at'] ?? '');
             if (!m['created_at'].toString().contains('Z') && !m['created_at'].toString().contains('+')) {
               dt = DateTime.utc(dt.year, dt.month, dt.day, dt.hour, dt.minute, dt.second).toLocal();
-            } else {
-              dt = dt.toLocal();
-            }
+            } else { dt = dt.toLocal(); }
             return dt.year == today.year && dt.month == today.month && dt.day == today.day;
           } catch (_) { return false; }
         }).toList();
         _messagesSentToday = todayMsgs.length;
-
-        // ✅ Last msg time se 24 ghante baad reset time calculate karo
         if (todayMsgs.isNotEmpty) {
           try {
             DateTime lastMsgTime = DateTime.parse(todayMsgs.last['created_at'] ?? '');
             if (!todayMsgs.last['created_at'].toString().contains('Z') && !todayMsgs.last['created_at'].toString().contains('+')) {
               lastMsgTime = DateTime.utc(lastMsgTime.year, lastMsgTime.month, lastMsgTime.day, lastMsgTime.hour, lastMsgTime.minute).toLocal();
-            } else {
-              lastMsgTime = lastMsgTime.toLocal();
-            }
+            } else { lastMsgTime = lastMsgTime.toLocal(); }
             _limitResetTime = lastMsgTime.add(const Duration(hours: 24));
           } catch (_) {}
         }
@@ -912,13 +885,11 @@ class _ChatScreenState extends State<ChatScreen> {
                 if (senderId == _myUserId) _messagesSentToday++;
               });
               _scrollToBottom();
-              // ✅ FIX 2 — Seen signal bhejo usi waqt
               if (senderId != _myUserId && msg['id'] != null) {
                 _sendWsMessage({'type': 'seen', 'message_id': msg['id']});
               }
             }
           } else if (type == 'message_seen') {
-            // ✅ FIX 2 — Real time double tick
             final msgId = msg['message_id'];
             setState(() {
               final idx = _messages.indexWhere((m) => m['id'] == msgId);
@@ -936,26 +907,20 @@ class _ChatScreenState extends State<ChatScreen> {
     try { _channel?.sink.add(jsonEncode(data)); } catch (_) {}
   }
 
-  // ✅ FIX 3 — 24 ghante check karo
   bool get _canSendMessage {
     if (_isPremium) return true;
     if (_messagesSentToday < _freeMessageLimit) return true;
-    // 24 ghante guzar gaye?
     if (_limitResetTime != null && DateTime.now().isAfter(_limitResetTime!)) {
-      _messagesSentToday = 0;
-      _limitResetTime = null;
-      return true;
+      _messagesSentToday = 0; _limitResetTime = null; return true;
     }
     return false;
   }
 
-  // ✅ FIX 3 — Remaining time dikhao
   String get _remainingTimeText {
     if (_limitResetTime == null) return '';
     final diff = _limitResetTime!.difference(DateTime.now());
     if (diff.isNegative) return '';
-    final h = diff.inHours;
-    final m = diff.inMinutes % 60;
+    final h = diff.inHours; final m = diff.inMinutes % 60;
     return h > 0 ? '${h}h ${m}m mein' : '${m}m mein';
   }
 
@@ -1002,16 +967,11 @@ class _ChatScreenState extends State<ChatScreen> {
     final content = _msgController.text.trim();
     if (content.isEmpty || _isBlocked || _isSending) return;
     if (!_canSendMessage) { _showPremiumPopup(); return; }
-
     setState(() => _isSending = true);
     _msgController.clear();
-
     if (_wsConnected && widget.userId.isNotEmpty) {
       _sendWsMessage({'type': 'send_message', 'receiver_id': widget.userId, 'content': content});
-      // ✅ FIX 3 — reset time set karo pehle msg ke waqt
-      if (_messagesSentToday == 0) {
-        _limitResetTime = DateTime.now().add(const Duration(hours: 24));
-      }
+      if (_messagesSentToday == 0) _limitResetTime = DateTime.now().add(const Duration(hours: 24));
       setState(() => _isSending = false);
     } else {
       final result = await ChatService.sendMessage(receiverId: widget.userId, content: content);
@@ -1022,9 +982,7 @@ class _ChatScreenState extends State<ChatScreen> {
         if (_conversationId.isEmpty && data['conversation_id'] != null) {
           setState(() => _conversationId = data['conversation_id']);
         }
-        if (_messagesSentToday == 0) {
-          _limitResetTime = DateTime.now().add(const Duration(hours: 24));
-        }
+        if (_messagesSentToday == 0) _limitResetTime = DateTime.now().add(const Duration(hours: 24));
         setState(() {
           _messages.add({'id': data['id'], 'sender_id': _myUserId, 'content': content, 'is_seen': false, 'created_at': data['created_at']});
           _messagesSentToday++;
@@ -1093,7 +1051,6 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
-  // ✅ Report user sheet
   void _showReportSheet() {
     String selectedReason = '';
     final reasons = ['Inappropriate behavior', 'Fake profile', 'Harassment', 'Spam', 'Other'];
@@ -1152,7 +1109,6 @@ class _ChatScreenState extends State<ChatScreen> {
     super.dispose();
   }
 
-  // ✅ FIX 1 — UTC to Pakistan time + 12hr AM/PM
   String _formatTime(String? timeStr) {
     if (timeStr == null) return '';
     try {
@@ -1165,6 +1121,35 @@ class _ChatScreenState extends State<ChatScreen> {
       final ampm = dt.hour < 12 ? 'AM' : 'PM';
       return '${hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')} $ampm';
     } catch (_) { return ''; }
+  }
+
+  // ✅ Last seen format — ChatScreen AppBar ke liye
+  String _formatLastSeen(String? timeStr, bool isOnline) {
+    if (isOnline) return 'Online';
+    if (timeStr == null) return 'last seen recently';
+    try {
+      DateTime dt = DateTime.parse(timeStr);
+      if (!timeStr.contains('Z') && !timeStr.contains('+')) {
+        dt = DateTime.utc(dt.year, dt.month, dt.day, dt.hour, dt.minute, dt.second, dt.millisecond);
+      }
+      dt = dt.toLocal();
+      final now = DateTime.now();
+      final diff = now.difference(dt);
+      if (diff.inSeconds < 60) return 'just now';
+      if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
+      if (diff.inHours < 24) {
+        final hour = dt.hour == 0 ? 12 : (dt.hour > 12 ? dt.hour - 12 : dt.hour);
+        final ampm = dt.hour < 12 ? 'AM' : 'PM';
+        return 'today at ${hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')} $ampm';
+      }
+      if (diff.inDays == 1) {
+        final hour = dt.hour == 0 ? 12 : (dt.hour > 12 ? dt.hour - 12 : dt.hour);
+        final ampm = dt.hour < 12 ? 'AM' : 'PM';
+        return 'yesterday at ${hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')} $ampm';
+      }
+      if (diff.inDays < 7) return '${diff.inDays} days ago';
+      return '${dt.day}/${dt.month}/${dt.year}';
+    } catch (_) { return 'last seen recently'; }
   }
 
   @override
@@ -1181,16 +1166,18 @@ class _ChatScreenState extends State<ChatScreen> {
           const SizedBox(width: 10),
           Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(widget.name, style: const TextStyle(fontFamily: 'Inter', fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.white)),
+            // ✅ ChatScreen mein last seen — sirf yahan
             Row(children: [
-              Container(width: 6, height: 6, decoration: BoxDecoration(color: _wsConnected ? const Color(0xFF4CAF50) : AppColors.grey400, shape: BoxShape.circle)),
+              Container(width: 6, height: 6, decoration: BoxDecoration(
+                color: _wsConnected ? const Color(0xFF4CAF50) : AppColors.grey400,
+                shape: BoxShape.circle,
+              )),
               const SizedBox(width: 4),
-              if (_wsConnected) ...[
-                Container(width: 6, height: 6, decoration: const BoxDecoration(color: Color(0xFF4CAF50), shape: BoxShape.circle)),
-                const SizedBox(width: 4),
-                const Text('Online', style: TextStyle(fontFamily: 'Inter', fontSize: 11, color: Colors.white70)),
-              ] else ...[
-                const Text('last seen recently', style: TextStyle(fontFamily: 'Inter', fontSize: 11, color: Colors.white54)),
-              ],
+              Text(
+                _wsConnected ? 'Online' : 'last seen recently',
+                style: TextStyle(fontFamily: 'Inter', fontSize: 11,
+                    color: _wsConnected ? Colors.white70 : Colors.white54),
+              ),
             ]),
           ]),
         ]),
@@ -1213,8 +1200,6 @@ class _ChatScreenState extends State<ChatScreen> {
                   child: const Text('Unblock', style: TextStyle(fontFamily: 'Inter', fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.primary, decoration: TextDecoration.underline))),
             ]),
           ),
-
-        // ✅ FIX 3 — 24 ghante limit banner
         if (!_isPremium && _messagesSentToday > 0)
           Container(
             width: double.infinity,
@@ -1236,7 +1221,6 @@ class _ChatScreenState extends State<ChatScreen> {
                     child: const Text('Go Premium', style: TextStyle(fontFamily: 'Inter', fontSize: 11, color: AppColors.primary, fontWeight: FontWeight.w700, decoration: TextDecoration.underline))),
             ]),
           ),
-
         Expanded(
           child: _isLoading
               ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
@@ -1260,7 +1244,6 @@ class _ChatScreenState extends State<ChatScreen> {
             },
           ),
         ),
-
         if (!_isBlocked)
           Container(
             padding: EdgeInsets.fromLTRB(10, 8, 10, 8 + MediaQuery.of(context).padding.bottom),
@@ -1338,7 +1321,6 @@ class _MsgBubble extends StatelessWidget {
                 Text(time, style: const TextStyle(fontFamily: 'Inter', fontSize: 10, color: AppColors.grey400)),
                 if (isMe) ...[
                   const SizedBox(width: 3),
-                  // ✅ FIX 2 — Real time double tick
                   Icon(isSeen ? Icons.done_all_rounded : Icons.done_rounded,
                       size: 12, color: isSeen ? const Color(0xFF2196F3) : AppColors.grey400),
                 ],

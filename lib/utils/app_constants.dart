@@ -3,7 +3,9 @@ class AppConstants {
   static const String appTagline = 'Find Your Perfect Match';
   static const String appVersion = 'v1.0.0';
   static const int freeMessageLimit = 5;
-  static const String baseUrl = 'http://localhost:8000/api/v1';
+
+  // ✅ Live Render URL
+  static const String baseUrl = 'https://robina-fastapi.onrender.com';
 
   static const List<String> muslimCastes = [
     'Syed', 'Awan', 'Jat', 'Rajput', 'Pathan', 'Arain', 'Gujjar',

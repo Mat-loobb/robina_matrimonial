@@ -97,6 +97,27 @@ class AuthService {
     }
   }
 
+  // Google Sign In
+  static Future<Map<String, dynamic>> googleSignIn({
+    required String idToken,
+  }) async {
+    try {
+      final response = await ApiClient.post(
+        ApiConstants.googleSignIn,
+        data: {'id_token': idToken},
+      );
+
+      final data = response.data;
+      await StorageService.saveToken(data['access_token']);
+      await StorageService.saveUserId(data['user_id']);
+      await StorageService.saveRememberMe(true);
+
+      return {'success': true, 'data': data};
+    } catch (e) {
+      return _handleError(e);
+    }
+  }
+
   // Forgot Password
   static Future<Map<String, dynamic>> forgotPassword({
     required String email,

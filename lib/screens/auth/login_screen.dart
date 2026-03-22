@@ -72,23 +72,49 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  void _signInWithGoogle() async {
+    setState(() => _isLoading = true);
+    final auth = context.read<AuthProvider>();
+    final result = await auth.signInWithGoogle();
+
+    if (!mounted) return;
+    setState(() => _isLoading = false);
+
+    if (result['success']) {
+      final data = result['data'];
+      final profileComplete = data['profile_complete'] ?? false;
+      if (!profileComplete) {
+        Navigator.of(context).pushReplacementNamed(AppRoutes.profileSetup);
+      } else {
+        Navigator.of(context).pushReplacementNamed(AppRoutes.home);
+      }
+    } else {
+      if (result['message'] != 'Google sign in cancelled') {
+        showAppSnackBar(
+          context,
+          result['message'] ?? 'Google sign in failed',
+          isError: true,
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.of(context).size;
 
-    // ✅ PopScope — back press pe app close hogi, white screen nahi aayegi
     return PopScope(
       canPop: false,
       onPopInvoked: (didPop) {
         if (!didPop) {
-          SystemNavigator.pop(); // ✅ App band karo
+          SystemNavigator.pop();
         }
       },
       child: Scaffold(
         body: Stack(
           fit: StackFit.expand,
           children: [
-            // ✅ Real login background image
+            // Background image
             Image.asset(
               'assets/images/login_bg.jpg',
               fit: BoxFit.cover,
@@ -96,7 +122,7 @@ class _LoginScreenState extends State<LoginScreen> {
               height: double.infinity,
             ),
 
-            // ✅ Green mirror overlay — top light, bottom dark
+            // Green overlay
             Container(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
@@ -110,7 +136,7 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
             ),
 
-            // ✅ Top shimmer
+            // Top shimmer
             Positioned(
               top: 0, left: 0, right: 0,
               height: size.height * 0.28,
@@ -128,7 +154,7 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
             ),
 
-            // ✅ Top logo + welcome text
+            // Top logo + welcome text
             Positioned(
               top: MediaQuery.of(context).padding.top + 28,
               left: 0, right: 0,
@@ -154,7 +180,7 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
             ),
 
-            // ✅ Bottom white form card
+            // Bottom white form card
             Positioned(
               bottom: 0, left: 0, right: 0,
               child: Container(
@@ -318,15 +344,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         _SocialButton(
                           label: 'Sign in with Google',
                           icon: _GoogleIcon(),
-                          onTap: () {},
-                          outlined: true,
-                        ),
-                        const SizedBox(height: 10),
-                        _SocialButton(
-                          label: 'Sign in with Facebook',
-                          icon: const Icon(Icons.facebook,
-                              color: Color(0xFF1877F2), size: 18),
-                          onTap: () {},
+                          onTap: _isLoading ? () {} : _signInWithGoogle,
                           outlined: true,
                         ),
                         const SizedBox(height: 18),
