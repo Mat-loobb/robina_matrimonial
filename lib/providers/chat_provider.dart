@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import '../services/chat_service.dart';
 import '../services/api_client.dart';
+import '../utils/api_constants.dart';
 
 class ChatProvider extends ChangeNotifier {
   WebSocketChannel? _ws;
@@ -56,8 +57,11 @@ class ChatProvider extends ChangeNotifier {
   }
 
   void clearMissedCallsBadge() {
-    missedCallsCount = 0;
-    notifyListeners();
+    if (missedCallsCount > 0) {
+      missedCallsCount = 0;
+      notifyListeners();
+      try { ApiClient.post(ApiConstants.callMarkSeen); } catch (_) {}
+    }
   }
 
   // Set active chat (called when entering ChatScreen)

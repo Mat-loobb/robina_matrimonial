@@ -64,4 +64,5 @@ class ApiConstants {
   static const String callHistory = '/calls/history';
   static const String callAccept = '/calls/accept';
   static const String callEnd = '/calls/end';
+  static const String callMarkSeen = '/calls/mark-seen';
 }
