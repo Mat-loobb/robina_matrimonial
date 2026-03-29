@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "798646280682-guptik06qsamlofhhf4aodhbphj1513n.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.robinaa.robina_matromoniall",
+            "certificate_hash": "cc603888afe44dad05fa092ee8be0501814fb656"
+          }
+        },
+        {
           "client_id": "798646280682-higsu2q146nihvu20cmg7iubag4sebge.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {

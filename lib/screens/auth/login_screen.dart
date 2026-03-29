@@ -5,6 +5,7 @@ import '../../theme/app_theme.dart';
 import '../../utils/app_constants.dart';
 import '../../widgets/common_widgets.dart';
 import '../../providers/auth_provider.dart';
+import '../../services/storage_service.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -23,6 +24,24 @@ class _LoginScreenState extends State<LoginScreen> {
   bool get _canSignIn =>
       _emailController.text.isNotEmpty &&
           _passwordController.text.isNotEmpty;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRememberedEmail();
+  }
+
+  // FIX: Auto-fill email if remember me was checked last time
+  Future<void> _loadRememberedEmail() async {
+    final rememberMe = await StorageService.getRememberMe();
+    final email = await StorageService.getRememberedEmail();
+    if (rememberMe && email != null && email.isNotEmpty) {
+      setState(() {
+        _rememberMe = true;
+        _emailController.text = email;
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -46,6 +65,12 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => _isLoading = false);
 
     if (result['success']) {
+      // FIX: Save remember me preference with email AFTER successful login
+      await StorageService.saveRememberMe(
+        _rememberMe,
+        email: _emailController.text.trim(),
+      );
+
       final data = result['data'];
       final isVerified = data['is_verified'] ?? false;
       final profileComplete = data['profile_complete'] ?? false;
@@ -81,6 +106,8 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => _isLoading = false);
 
     if (result['success']) {
+      // Google sign in — always remember (no expiry issue)
+      await StorageService.saveRememberMe(true);
       final data = result['data'];
       final profileComplete = data['profile_complete'] ?? false;
       if (!profileComplete) {
@@ -105,11 +132,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
     return PopScope(
       canPop: false,
-      onPopInvoked: (didPop) {
-        if (!didPop) {
-          SystemNavigator.pop();
-        }
-      },
+      onPopInvoked: (didPop) {},
       child: Scaffold(
         body: Stack(
           fit: StackFit.expand,
@@ -191,8 +214,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     topLeft: Radius.circular(26),
                     topRight: Radius.circular(26),
                   ),
-                  border: Border.all(
-                      color: AppColors.primaryLight, width: 1.5),
+                  border: Border.all(color: AppColors.primaryLight, width: 1.5),
                   boxShadow: [
                     BoxShadow(
                       color: Colors.black.withOpacity(0.18),
@@ -225,12 +247,8 @@ class _LoginScreenState extends State<LoginScreen> {
                           keyboardType: TextInputType.emailAddress,
                           onChanged: (_) => setState(() {}),
                           validator: (v) {
-                            if (v == null || v.isEmpty) {
-                              return 'Email is required';
-                            }
-                            if (!v.contains('@')) {
-                              return 'Enter a valid email';
-                            }
+                            if (v == null || v.isEmpty) return 'Email is required';
+                            if (!v.contains('@')) return 'Enter a valid email';
                             return null;
                           },
                         ),
@@ -242,8 +260,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           isPassword: true,
                           onChanged: (_) => setState(() {}),
                           validator: (v) {
-                            if (v == null || v.isEmpty)
-                              return 'Password is required';
+                            if (v == null || v.isEmpty) return 'Password is required';
                             return null;
                           },
                         ),
@@ -255,10 +272,8 @@ class _LoginScreenState extends State<LoginScreen> {
                               child: Checkbox(
                                 value: _rememberMe,
                                 activeColor: AppColors.primary,
-                                materialTapTargetSize:
-                                MaterialTapTargetSize.shrinkWrap,
-                                onChanged: (v) =>
-                                    setState(() => _rememberMe = v!),
+                                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                onChanged: (v) => setState(() => _rememberMe = v!),
                               ),
                             ),
                             const SizedBox(width: 8),
@@ -291,9 +306,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           width: double.infinity,
                           height: 46,
                           child: ElevatedButton(
-                            onPressed: _canSignIn
-                                ? (_isLoading ? null : _signIn)
-                                : null,
+                            onPressed: _canSignIn ? (_isLoading ? null : _signIn) : null,
                             style: ElevatedButton.styleFrom(
                               backgroundColor: AppColors.primary,
                               disabledBackgroundColor: AppColors.grey300,
@@ -303,12 +316,9 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                             child: _isLoading
                                 ? const SizedBox(
-                              width: 20, height: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: AppColors.white,
-                              ),
-                            )
+                                width: 20, height: 20,
+                                child: CircularProgressIndicator(
+                                    strokeWidth: 2, color: AppColors.white))
                                 : const Text(
                               'Sign In',
                               style: TextStyle(
@@ -323,21 +333,16 @@ class _LoginScreenState extends State<LoginScreen> {
                         const SizedBox(height: 18),
                         const Row(
                           children: [
-                            Expanded(
-                                child: Divider(color: AppColors.grey300)),
+                            Expanded(child: Divider(color: AppColors.grey300)),
                             Padding(
                               padding: EdgeInsets.symmetric(horizontal: 10),
-                              child: Text(
-                                'OR',
-                                style: TextStyle(
-                                  fontFamily: 'Inter',
-                                  fontSize: 11,
-                                  color: AppColors.grey500,
-                                ),
-                              ),
+                              child: Text('OR',
+                                  style: TextStyle(
+                                      fontFamily: 'Inter',
+                                      fontSize: 11,
+                                      color: AppColors.grey500)),
                             ),
-                            Expanded(
-                                child: Divider(color: AppColors.grey300)),
+                            Expanded(child: Divider(color: AppColors.grey300)),
                           ],
                         ),
                         const SizedBox(height: 14),
@@ -350,8 +355,8 @@ class _LoginScreenState extends State<LoginScreen> {
                         const SizedBox(height: 18),
                         Center(
                           child: GestureDetector(
-                            onTap: () => Navigator.of(context)
-                                .pushNamed(AppRoutes.signUp),
+                            onTap: () =>
+                                Navigator.of(context).pushNamed(AppRoutes.signUp),
                             child: RichText(
                               text: const TextSpan(
                                 text: "Don't have an account? ",

@@ -13,7 +13,7 @@ class ApiConstants {
   static const String changePassword = '/auth/change-password';
   static const String deleteAccount = '/auth/delete-account';
   static const String me = '/auth/me';
-  static const String googleSignIn = '/auth/google-signin'; // ✅ Google Sign In
+  static const String googleSignIn = '/auth/google-signin';
 
   // Profile
   static const String profileMe = '/profile/me';
@@ -42,6 +42,7 @@ class ApiConstants {
   // Chat
   static const String conversations = '/chat/conversations';
   static const String sendMessage = '/chat/send';
+  static const String sendMedia = '/chat/send-media'; // ← yeh add hua
   static const String chatWs = 'wss://robina-fastapi.onrender.com/chat/ws';
 
   // Notifications

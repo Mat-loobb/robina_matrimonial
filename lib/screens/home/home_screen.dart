@@ -54,14 +54,16 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   int _selectedIndex = 0;
 
-  // ✅ FIX — unread counts for dots
   int _unreadNotifs = 0;
-  bool _hasUnreadInbox = false; // new msg or missed call
+  // FIX: separate counts — msgs + missed calls = inbox badge
+  int _unreadMsgs = 0;
+  int _missedCalls = 0;
+  bool _inboxTabOpened = false; // track karo inbox tab khula ya nahi
+  int get _inboxCount => _unreadMsgs + _missedCalls;
 
   @override
   void initState() {
     super.initState();
-    // ✅ Notification permission + token
     _setupNotifications();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<ProfileProvider>().loadMyProfile();
@@ -69,16 +71,12 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  // 🔥 NEW FUNCTION
   Future<void> _setupNotifications() async {
     try {
       FirebaseMessaging messaging = FirebaseMessaging.instance;
-      // ✅ Permission request
       await messaging.requestPermission();
-      // ✅ Get token
       String? token = await messaging.getToken();
       print("🔥 HOME TOKEN: $token");
-      // 👉 NEXT: backend ko bhejna (next step)
     } catch (e) {
       print("Notification error: $e");
     }
@@ -94,26 +92,31 @@ class _HomeScreenState extends State<HomeScreen> {
       }
     } catch (_) {}
 
-    // Inbox unread — new msg OR unread missed call
+    // FIX: Unread messages — total count
     try {
       final convResult = await ApiClient.get(ApiConstants.conversations);
       if (mounted) {
         final convs = List.from(convResult.data ?? []);
-        final hasUnreadMsg = convs.any((c) => (c['unread_count'] ?? 0) > 0);
-        setState(() => _hasUnreadInbox = hasUnreadMsg);
+        int total = 0;
+        for (final c in convs) { total += (c['unread_count'] ?? 0) as int; }
+        setState(() => _unreadMsgs = total);
       }
     } catch (_) {}
 
-    // Missed calls unread
-    try {
-      final callResult = await ApiClient.get('/calls/history');
-      if (mounted) {
-        final calls = List.from(callResult.data ?? []);
-        final hasUnreadCall = calls.any((c) =>
-        c['status'] == 'missed' && c['is_outgoing'] == false && (c['is_seen'] == false || c['is_seen'] == null));
-        if (hasUnreadCall) setState(() => _hasUnreadInbox = true);
-      }
-    } catch (_) {}
+    // FIX: Missed calls — sirf tab load karo jab inbox tab nahi khula
+    if (!_inboxTabOpened) {
+      try {
+        final callResult = await ApiClient.get('/calls/history');
+        if (mounted && !_inboxTabOpened) {
+          final calls = List.from(callResult.data ?? []);
+          final missed = calls.where((c) =>
+          c['status'] == 'missed' &&
+              c['is_outgoing'] == false &&
+              (c['is_seen'] == false || c['is_seen'] == null)).length;
+          setState(() => _missedCalls = missed);
+        }
+      } catch (_) {}
+    }
   }
 
   Future<bool> _onWillPop() async {
@@ -124,11 +127,15 @@ class _HomeScreenState extends State<HomeScreen> {
   void _onTabTap(int i) {
     setState(() {
       _selectedIndex = i;
-      // ✅ Tab open karo toh dot hatao
-      if (i == 2) _hasUnreadInbox = false;
+      // FIX: Inbox tab open → clear counts permanently
+      if (i == 2) {
+        _unreadMsgs = 0;
+        _missedCalls = 0;
+        _inboxTabOpened = true; // ab dobara reload nahi hoga
+      }
     });
-    // Reload dots on tab switch
-    _loadDotCounts();
+    // Inbox tab pe reload mat karo — counts clear ho gaye
+    if (i != 2) _loadDotCounts();
   }
 
   @override
@@ -146,7 +153,6 @@ class _HomeScreenState extends State<HomeScreen> {
             _HomeTab(
               onGoToMatches: () => setState(() => _selectedIndex = 1),
               unreadNotifs: _unreadNotifs,
-              // ✅ Profile photo in appbar
               profilePhotoUrl: photoUrl,
               onNotifRead: () => setState(() => _unreadNotifs = 0),
             ),
@@ -178,30 +184,38 @@ class _HomeScreenState extends State<HomeScreen> {
               const BottomNavigationBarItem(icon: Icon(Icons.home_outlined), activeIcon: Icon(Icons.home_rounded), label: 'Home'),
               const BottomNavigationBarItem(icon: Icon(Icons.favorite_border_rounded), activeIcon: Icon(Icons.favorite_rounded), label: 'Matches'),
 
-              // ✅ FIX — Inbox dot sirf tab ho jab unread ho
+              // FIX: Inbox badge with number
               BottomNavigationBarItem(
-                icon: Stack(clipBehavior: Clip.none, children: [
-                  const Icon(Icons.chat_bubble_outline_rounded),
-                  if (_hasUnreadInbox)
-                    Positioned(right: 0, top: 0, child: Container(width: 8, height: 8,
-                        decoration: const BoxDecoration(color: Colors.red, shape: BoxShape.circle))),
-                ]),
-                activeIcon: Stack(clipBehavior: Clip.none, children: [
-                  const Icon(Icons.chat_bubble_rounded),
-                  if (_hasUnreadInbox)
-                    Positioned(right: 0, top: 0, child: Container(width: 8, height: 8,
-                        decoration: const BoxDecoration(color: Colors.red, shape: BoxShape.circle))),
-                ]),
-                label: 'Inbox',
-              ),
+                  icon: Stack(clipBehavior: Clip.none, children: [
+                    const Icon(Icons.chat_bubble_outline_rounded),
+                    if (_inboxCount > 0) Positioned(right: -6, top: -4,
+                        child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                            decoration: BoxDecoration(color: Colors.red, borderRadius: BorderRadius.circular(10)),
+                            constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+                            child: Text(_inboxCount > 99 ? '99+' : '$_inboxCount',
+                                style: const TextStyle(fontFamily: 'Inter', fontSize: 9, fontWeight: FontWeight.w700, color: Colors.white),
+                                textAlign: TextAlign.center))),
+                  ]),
+                  activeIcon: Stack(clipBehavior: Clip.none, children: [
+                    const Icon(Icons.chat_bubble_rounded),
+                    if (_inboxCount > 0) Positioned(right: -6, top: -4,
+                        child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                            decoration: BoxDecoration(color: Colors.red, borderRadius: BorderRadius.circular(10)),
+                            constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+                            child: Text(_inboxCount > 99 ? '99+' : '$_inboxCount',
+                                style: const TextStyle(fontFamily: 'Inter', fontSize: 9, fontWeight: FontWeight.w700, color: Colors.white),
+                                textAlign: TextAlign.center))),
+                  ]),
+                  label: 'Inbox'),
+
               const BottomNavigationBarItem(icon: Icon(Icons.tune_outlined), activeIcon: Icon(Icons.tune_rounded), label: 'Filter'),
 
-              // ✅ FIX — Profile photo properly aaye
               BottomNavigationBarItem(
-                icon: _NavProfileIcon(photoUrl: photoUrl, isActive: false),
-                activeIcon: _NavProfileIcon(photoUrl: photoUrl, isActive: true),
-                label: 'Profile',
-              ),
+                  icon: _NavProfileIcon(photoUrl: photoUrl, isActive: false),
+                  activeIcon: _NavProfileIcon(photoUrl: photoUrl, isActive: true),
+                  label: 'Profile'),
             ],
           ),
         ),
@@ -210,7 +224,6 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-// ── NAVBAR PROFILE ICON ───────────────────────────────────────
 class _NavProfileIcon extends StatelessWidget {
   final String? photoUrl;
   final bool isActive;
@@ -220,22 +233,18 @@ class _NavProfileIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     if (photoUrl != null && photoUrl!.isNotEmpty) {
       return Container(
-        width: 28, height: 28,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          border: Border.all(color: isActive ? AppColors.primary : AppColors.grey400, width: isActive ? 2 : 1.5),
-        ),
-        child: ClipOval(
-          child: Image.network(photoUrl!, fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => Icon(isActive ? Icons.person_rounded : Icons.person_outline_rounded, size: 20, color: isActive ? AppColors.primary : AppColors.grey400)),
-        ),
-      );
+          width: 28, height: 28,
+          decoration: BoxDecoration(shape: BoxShape.circle,
+              border: Border.all(color: isActive ? AppColors.primary : AppColors.grey400, width: isActive ? 2 : 1.5)),
+          child: ClipOval(child: Image.network(photoUrl!, fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => Icon(isActive ? Icons.person_rounded : Icons.person_outline_rounded,
+                  size: 20, color: isActive ? AppColors.primary : AppColors.grey400))));
     }
-    return Icon(isActive ? Icons.person_rounded : Icons.person_outline_rounded, size: 26, color: isActive ? AppColors.primary : AppColors.grey400);
+    return Icon(isActive ? Icons.person_rounded : Icons.person_outline_rounded,
+        size: 26, color: isActive ? AppColors.primary : AppColors.grey400);
   }
 }
 
-// ✅ Active Call Banner
 class ActiveCallBanner extends StatelessWidget {
   final String calleeName, callType;
   final VoidCallback onTap, onEnd;
@@ -243,56 +252,41 @@ class ActiveCallBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          decoration: BoxDecoration(
-            color: const Color(0xFF1B7A3E),
-            boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.2), blurRadius: 6, offset: const Offset(0, 2))],
-          ),
-          child: Row(children: [
-            Container(width: 32, height: 32,
-                decoration: BoxDecoration(color: Colors.white.withOpacity(0.15), shape: BoxShape.circle),
-                child: Icon(callType == 'video' ? Icons.videocam_rounded : Icons.call_rounded, color: Colors.white, size: 16)),
-            const SizedBox(width: 10),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-              Text(calleeName, style: const TextStyle(fontFamily: 'Inter', fontSize: 13, fontWeight: FontWeight.w600, color: Colors.white, decoration: TextDecoration.none)),
-              Text(callType == 'video' ? 'Video call in progress' : 'Audio call in progress',
-                  style: TextStyle(fontFamily: 'Inter', fontSize: 11, color: Colors.white.withOpacity(0.8), decoration: TextDecoration.none)),
-            ])),
-            Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                decoration: BoxDecoration(color: Colors.white.withOpacity(0.2), borderRadius: BorderRadius.circular(20)),
-                child: const Text('Return', style: TextStyle(fontFamily: 'Inter', fontSize: 12, fontWeight: FontWeight.w600, color: Colors.white, decoration: TextDecoration.none))),
-            const SizedBox(width: 8),
-            GestureDetector(onTap: onEnd,
-                child: Container(width: 32, height: 32,
-                    decoration: const BoxDecoration(color: Colors.red, shape: BoxShape.circle),
-                    child: const Icon(Icons.call_end_rounded, color: Colors.white, size: 15))),
-          ]),
-        ),
-      ),
-    );
+    return Material(color: Colors.transparent,
+        child: GestureDetector(onTap: onTap,
+            child: Container(width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                decoration: BoxDecoration(color: const Color(0xFF1B7A3E),
+                    boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.2), blurRadius: 6, offset: const Offset(0, 2))]),
+                child: Row(children: [
+                  Container(width: 32, height: 32,
+                      decoration: BoxDecoration(color: Colors.white.withOpacity(0.15), shape: BoxShape.circle),
+                      child: Icon(callType == 'video' ? Icons.videocam_rounded : Icons.call_rounded, color: Colors.white, size: 16)),
+                  const SizedBox(width: 10),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                    Text(calleeName, style: const TextStyle(fontFamily: 'Inter', fontSize: 13, fontWeight: FontWeight.w600, color: Colors.white, decoration: TextDecoration.none)),
+                    Text(callType == 'video' ? 'Video call in progress' : 'Audio call in progress',
+                        style: TextStyle(fontFamily: 'Inter', fontSize: 11, color: Colors.white.withOpacity(0.8), decoration: TextDecoration.none)),
+                  ])),
+                  Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                      decoration: BoxDecoration(color: Colors.white.withOpacity(0.2), borderRadius: BorderRadius.circular(20)),
+                      child: const Text('Return', style: TextStyle(fontFamily: 'Inter', fontSize: 12, fontWeight: FontWeight.w600, color: Colors.white, decoration: TextDecoration.none))),
+                  const SizedBox(width: 8),
+                  GestureDetector(onTap: onEnd,
+                      child: Container(width: 32, height: 32,
+                          decoration: const BoxDecoration(color: Colors.red, shape: BoxShape.circle),
+                          child: const Icon(Icons.call_end_rounded, color: Colors.white, size: 15))),
+                ]))));
   }
 }
 
-// ── HOME TAB ──────────────────────────────────────────────────
 class _HomeTab extends StatefulWidget {
   final VoidCallback onGoToMatches;
   final int unreadNotifs;
   final String? profilePhotoUrl;
   final VoidCallback onNotifRead;
 
-  const _HomeTab({
-    required this.onGoToMatches,
-    required this.unreadNotifs,
-    required this.onNotifRead,
-    this.profilePhotoUrl,
-  });
+  const _HomeTab({required this.onGoToMatches, required this.unreadNotifs, required this.onNotifRead, this.profilePhotoUrl});
 
   @override
   State<_HomeTab> createState() => _HomeTabState();
@@ -357,34 +351,35 @@ class _HomeTabState extends State<_HomeTab> {
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Row(children: [
-                  // ✅ FIX — Profile photo in appbar
                   GestureDetector(
-                    onTap: () => Navigator.of(context).pushNamed(AppRoutes.myProfile),
-                    child: Container(
-                      width: 40, height: 40,
-                      decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.white30, width: 2)),
-                      child: widget.profilePhotoUrl != null && widget.profilePhotoUrl!.isNotEmpty
-                          ? ClipOval(child: Image.network(widget.profilePhotoUrl!, fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => const Icon(Icons.person_rounded, color: AppColors.white, size: 22)))
-                          : const Icon(Icons.person_rounded, color: AppColors.white, size: 22),
-                    ),
-                  ),
+                      onTap: () => Navigator.of(context).pushNamed(AppRoutes.myProfile),
+                      child: Container(width: 40, height: 40,
+                          decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.white30, width: 2)),
+                          child: widget.profilePhotoUrl != null && widget.profilePhotoUrl!.isNotEmpty
+                              ? ClipOval(child: Image.network(widget.profilePhotoUrl!, fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => const Icon(Icons.person_rounded, color: AppColors.white, size: 22)))
+                              : const Icon(Icons.person_rounded, color: AppColors.white, size: 22))),
                   const SizedBox(width: 10),
                   Expanded(child: Text('Assalamu Alaikum, $firstName',
                       style: const TextStyle(fontFamily: 'Inter', fontSize: 15, fontWeight: FontWeight.w600, color: AppColors.white))),
-                  // ✅ FIX — Notification dot sirf unread ho toh
+                  // FIX: Notification bell with count number
                   GestureDetector(
-                    onTap: () {
-                      widget.onNotifRead();
-                      Navigator.of(context).pushNamed(AppRoutes.notifications);
-                    },
-                    child: Stack(clipBehavior: Clip.none, children: [
-                      const Icon(Icons.notifications_outlined, color: AppColors.white, size: 26),
-                      if (widget.unreadNotifs > 0)
-                        Positioned(right: 0, top: 0, child: Container(width: 10, height: 10,
-                            decoration: const BoxDecoration(color: Colors.red, shape: BoxShape.circle))),
-                    ]),
-                  ),
+                      onTap: () {
+                        widget.onNotifRead();
+                        Navigator.of(context).pushNamed(AppRoutes.notifications);
+                      },
+                      child: Stack(clipBehavior: Clip.none, children: [
+                        const Icon(Icons.notifications_outlined, color: AppColors.white, size: 26),
+                        if (widget.unreadNotifs > 0)
+                          Positioned(right: -4, top: -4,
+                              child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                                  decoration: BoxDecoration(color: Colors.red, borderRadius: BorderRadius.circular(10)),
+                                  constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+                                  child: Text(widget.unreadNotifs > 99 ? '99+' : '${widget.unreadNotifs}',
+                                      style: const TextStyle(fontFamily: 'Inter', fontSize: 9, fontWeight: FontWeight.w700, color: Colors.white),
+                                      textAlign: TextAlign.center))),
+                      ])),
                 ]),
               ),
             ),
@@ -405,32 +400,28 @@ class _HomeTabState extends State<_HomeTab> {
                 ]),
                 const SizedBox(height: 14),
                 SizedBox(height: 42,
-                  child: TextField(
-                    controller: _searchCtrl,
-                    onChanged: (v) => setState(() => _searchQuery = v),
-                    style: const TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.black),
-                    decoration: InputDecoration(
-                      hintText: 'Search by city...',
-                      hintStyle: const TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.grey400),
-                      prefixIcon: const Icon(Icons.location_on_outlined, color: AppColors.grey500, size: 18),
-                      suffixIcon: _searchQuery.isNotEmpty
-                          ? GestureDetector(onTap: () { _searchCtrl.clear(); setState(() => _searchQuery = ''); },
-                          child: const Icon(Icons.close_rounded, color: AppColors.grey400, size: 16))
-                          : null,
-                      contentPadding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
-                      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: AppColors.primary, width: 1.5)),
-                      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: AppColors.primary, width: 2)),
-                      filled: true, fillColor: AppColors.white,
-                    ),
-                  ),
-                ),
+                    child: TextField(
+                        controller: _searchCtrl,
+                        onChanged: (v) => setState(() => _searchQuery = v),
+                        style: const TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.black),
+                        decoration: InputDecoration(
+                            hintText: 'Search by city...',
+                            hintStyle: const TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.grey400),
+                            prefixIcon: const Icon(Icons.location_on_outlined, color: AppColors.grey500, size: 18),
+                            suffixIcon: _searchQuery.isNotEmpty
+                                ? GestureDetector(onTap: () { _searchCtrl.clear(); setState(() => _searchQuery = ''); },
+                                child: const Icon(Icons.close_rounded, color: AppColors.grey400, size: 16))
+                                : null,
+                            contentPadding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+                            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: AppColors.primary, width: 1.5)),
+                            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: AppColors.primary, width: 2)),
+                            filled: true, fillColor: AppColors.white))),
                 const SizedBox(height: 18),
                 Row(children: [
                   Text(_searchQuery.isNotEmpty ? 'Results in "$_searchQuery"' : "Today's Matches",
                       style: const TextStyle(fontFamily: 'Inter', fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.black)),
                   const Spacer(),
-                  Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                  Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
                       decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(20)),
                       child: Text('${matches.length}', style: const TextStyle(fontFamily: 'Inter', fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.white))),
                 ]),
@@ -443,41 +434,37 @@ class _HomeTabState extends State<_HomeTab> {
             const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.symmetric(vertical: 40), child: Center(child: CircularProgressIndicator(color: AppColors.primary))))
           else if (_hasError)
             SliverToBoxAdapter(child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 16),
-              child: Column(children: [
-                const Icon(Icons.wifi_off_rounded, size: 44, color: AppColors.grey300),
-                const SizedBox(height: 12),
-                const Text('Could not load matches', style: TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.grey500)),
-                const SizedBox(height: 12),
-                TextButton(onPressed: _loadData, child: const Text('Retry', style: TextStyle(color: AppColors.primary))),
-              ]),
-            ))
+                padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 16),
+                child: Column(children: [
+                  const Icon(Icons.wifi_off_rounded, size: 44, color: AppColors.grey300),
+                  const SizedBox(height: 12),
+                  const Text('Could not load matches', style: TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.grey500)),
+                  const SizedBox(height: 12),
+                  TextButton(onPressed: _loadData, child: const Text('Retry', style: TextStyle(color: AppColors.primary))),
+                ])))
           else if (matches.isEmpty)
               SliverToBoxAdapter(child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 40),
-                child: Column(children: [
-                  const Icon(Icons.location_off_outlined, size: 44, color: AppColors.grey300),
-                  const SizedBox(height: 12),
-                  Text(_searchQuery.isNotEmpty ? 'No profiles in "$_searchQuery"' : 'No matches found',
-                      style: const TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.grey500)),
-                ]),
-              ))
+                  padding: const EdgeInsets.symmetric(vertical: 40),
+                  child: Column(children: [
+                    const Icon(Icons.location_off_outlined, size: 44, color: AppColors.grey300),
+                    const SizedBox(height: 12),
+                    Text(_searchQuery.isNotEmpty ? 'No profiles in "$_searchQuery"' : 'No matches found',
+                        style: const TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.grey500)),
+                  ])))
             else
               SliverPadding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                sliver: SliverList(delegate: SliverChildBuilderDelegate(
-                      (context, i) {
-                    final p = matches[i];
-                    return _HomeProfileCard(
-                      profile: p,
-                      onMessage: () => Navigator.of(context).pushNamed(AppRoutes.chat, arguments: {'name': p['full_name'] ?? '', 'userId': p['user_id'] ?? ''}),
-                      onViewProfile: () => Navigator.of(context).pushNamed(AppRoutes.userDetail, arguments: p),
-                      onInterest: () => showAppSnackBar(context, 'Interest sent to ${p['full_name']}!'),
-                    );
-                  },
-                  childCount: matches.length,
-                )),
-              ),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  sliver: SliverList(delegate: SliverChildBuilderDelegate(
+                          (context, i) {
+                        final p = matches[i];
+                        return _HomeProfileCard(
+                          profile: p,
+                          onMessage: () => Navigator.of(context).pushNamed(AppRoutes.chat, arguments: {'name': p['full_name'] ?? '', 'userId': p['user_id'] ?? ''}),
+                          onViewProfile: () => Navigator.of(context).pushNamed(AppRoutes.userDetail, arguments: p),
+                          onInterest: () => showAppSnackBar(context, 'Interest sent to ${p['full_name']}!'),
+                        );
+                      },
+                      childCount: matches.length))),
 
           const SliverToBoxAdapter(child: SizedBox(height: 24)),
         ],
@@ -486,32 +473,28 @@ class _HomeTabState extends State<_HomeTab> {
   }
 }
 
-// ── AI MATCH CARD ─────────────────────────────────────────────
 class _AiMatchCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(colors: [AppColors.primary, AppColors.primaryDark], begin: Alignment.topLeft, end: Alignment.bottomRight),
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [BoxShadow(color: AppColors.primary.withOpacity(0.3), blurRadius: 12, offset: const Offset(0, 4))],
-      ),
-      child: Row(children: [
-        const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('AI Match Score', style: TextStyle(fontFamily: 'Inter', fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.white)),
-          SizedBox(height: 4),
-          Text('Based on your preferences', style: TextStyle(fontFamily: 'Inter', fontSize: 12, color: Colors.white70)),
-        ])),
-        CircularPercentIndicator(radius: 34, lineWidth: 5, percent: 0.87,
-            center: const Text('87%', style: TextStyle(fontFamily: 'Inter', fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.white)),
-            progressColor: AppColors.white, backgroundColor: Colors.white24, circularStrokeCap: CircularStrokeCap.round),
-      ]),
-    );
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+            gradient: const LinearGradient(colors: [AppColors.primary, AppColors.primaryDark], begin: Alignment.topLeft, end: Alignment.bottomRight),
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: [BoxShadow(color: AppColors.primary.withOpacity(0.3), blurRadius: 12, offset: const Offset(0, 4))]),
+        child: Row(children: [
+          const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('AI Match Score', style: TextStyle(fontFamily: 'Inter', fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.white)),
+            SizedBox(height: 4),
+            Text('Based on your preferences', style: TextStyle(fontFamily: 'Inter', fontSize: 12, color: Colors.white70)),
+          ])),
+          CircularPercentIndicator(radius: 34, lineWidth: 5, percent: 0.87,
+              center: const Text('87%', style: TextStyle(fontFamily: 'Inter', fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.white)),
+              progressColor: AppColors.white, backgroundColor: Colors.white24, circularStrokeCap: CircularStrokeCap.round),
+        ]));
   }
 }
 
-// ── STAT BOX ──────────────────────────────────────────────────
 class _StatBox extends StatelessWidget {
   final String label;
   final int count;
@@ -521,27 +504,21 @@ class _StatBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Expanded(
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          decoration: BoxDecoration(
-            color: AppColors.white, borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppColors.primaryMint),
-            boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 6)],
-          ),
-          child: Column(children: [
-            Text('$count', style: const TextStyle(fontFamily: 'Inter', fontSize: 20, fontWeight: FontWeight.w700, color: AppColors.primary)),
-            const SizedBox(height: 2),
-            Text(label, style: const TextStyle(fontFamily: 'Inter', fontSize: 10, color: AppColors.grey600), textAlign: TextAlign.center),
-          ]),
-        ),
-      ),
-    );
+        child: GestureDetector(onTap: onTap,
+            child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                decoration: BoxDecoration(
+                    color: AppColors.white, borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.primaryMint),
+                    boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 6)]),
+                child: Column(children: [
+                  Text('$count', style: const TextStyle(fontFamily: 'Inter', fontSize: 20, fontWeight: FontWeight.w700, color: AppColors.primary)),
+                  const SizedBox(height: 2),
+                  Text(label, style: const TextStyle(fontFamily: 'Inter', fontSize: 10, color: AppColors.grey600), textAlign: TextAlign.center),
+                ]))));
   }
 }
 
-// ── PROFILE CARD ──────────────────────────────────────────────
 class _HomeProfileCard extends StatelessWidget {
   final Map<String, dynamic> profile;
   final VoidCallback onMessage, onViewProfile, onInterest;
@@ -571,57 +548,55 @@ class _HomeProfileCard extends StatelessWidget {
     final photoUrl = profile['profile_photo'];
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), color: AppColors.white,
-          boxShadow: [BoxShadow(color: AppColors.black.withOpacity(0.07), blurRadius: 10, offset: const Offset(0, 3))]),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        GestureDetector(onTap: onViewProfile,
-          child: Stack(children: [
-            Container(height: 190, width: double.infinity,
-                decoration: BoxDecoration(
-                    borderRadius: const BorderRadius.only(topLeft: Radius.circular(16), topRight: Radius.circular(16)),
-                    color: _avatarColor().withOpacity(0.13)),
-                child: photoUrl != null
-                    ? ClipRRect(borderRadius: const BorderRadius.only(topLeft: Radius.circular(16), topRight: Radius.circular(16)),
-                    child: Image.network(photoUrl, fit: BoxFit.cover, errorBuilder: (_, __, ___) => _avatarWidget()))
-                    : _avatarWidget()),
-            Positioned(top: 10, left: 10,
-                child: Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(20)),
-                    child: Text('$score% Match', style: const TextStyle(fontFamily: 'Inter', fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.white)))),
-            if (city.isNotEmpty)
-              Positioned(bottom: 8, left: 10,
-                  child: Row(children: [
-                    const Icon(Icons.location_on_rounded, color: AppColors.white, size: 12),
-                    const SizedBox(width: 3),
-                    Text(city, style: const TextStyle(fontFamily: 'Inter', fontSize: 11, color: AppColors.white, fontWeight: FontWeight.w600, shadows: [Shadow(color: Colors.black54, blurRadius: 4)])),
-                  ])),
-          ]),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(name, style: const TextStyle(fontFamily: 'Inter', fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.black)),
-            const SizedBox(height: 2),
-            Text([if (age != null) '$age yrs', if (education.isNotEmpty) education, if (profession.isNotEmpty) profession].join(' · '),
-                style: const TextStyle(fontFamily: 'Inter', fontSize: 11, color: AppColors.grey600), overflow: TextOverflow.ellipsis),
-            const SizedBox(height: 10),
-            Row(children: [
-              Expanded(child: SizedBox(height: 40,
-                  child: OutlinedButton(onPressed: onViewProfile,
-                      style: OutlinedButton.styleFrom(side: const BorderSide(color: AppColors.primary, width: 1.5), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)), padding: EdgeInsets.zero),
-                      child: const Text('View Profile', style: TextStyle(fontFamily: 'Inter', fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.primary))))),
-              const SizedBox(width: 8),
-              Expanded(child: SizedBox(height: 40,
-                  child: ElevatedButton.icon(onPressed: onMessage,
-                      icon: const Icon(Icons.chat_bubble_outline_rounded, size: 14, color: AppColors.white),
-                      label: const Text('Message', style: TextStyle(fontFamily: 'Inter', fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.white)),
-                      style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)), padding: const EdgeInsets.symmetric(horizontal: 8))))),
+        margin: const EdgeInsets.only(bottom: 14),
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), color: AppColors.white,
+            boxShadow: [BoxShadow(color: AppColors.black.withOpacity(0.07), blurRadius: 10, offset: const Offset(0, 3))]),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          GestureDetector(onTap: onViewProfile,
+              child: Stack(children: [
+                Container(height: 190, width: double.infinity,
+                    decoration: BoxDecoration(
+                        borderRadius: const BorderRadius.only(topLeft: Radius.circular(16), topRight: Radius.circular(16)),
+                        color: _avatarColor().withOpacity(0.13)),
+                    child: photoUrl != null
+                        ? ClipRRect(borderRadius: const BorderRadius.only(topLeft: Radius.circular(16), topRight: Radius.circular(16)),
+                        child: Image.network(photoUrl, fit: BoxFit.cover, errorBuilder: (_, __, ___) => _avatarWidget()))
+                        : _avatarWidget()),
+                Positioned(top: 10, left: 10,
+                    child: Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(20)),
+                        child: Text('$score% Match', style: const TextStyle(fontFamily: 'Inter', fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.white)))),
+                if (city.isNotEmpty)
+                  Positioned(bottom: 8, left: 10,
+                      child: Row(children: [
+                        const Icon(Icons.location_on_rounded, color: AppColors.white, size: 12),
+                        const SizedBox(width: 3),
+                        Text(city, style: const TextStyle(fontFamily: 'Inter', fontSize: 11, color: AppColors.white, fontWeight: FontWeight.w600, shadows: [Shadow(color: Colors.black54, blurRadius: 4)])),
+                      ])),
+              ])),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(name, style: const TextStyle(fontFamily: 'Inter', fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.black)),
+              const SizedBox(height: 2),
+              Text([if (age != null) '$age yrs', if (education.isNotEmpty) education, if (profession.isNotEmpty) profession].join(' · '),
+                  style: const TextStyle(fontFamily: 'Inter', fontSize: 11, color: AppColors.grey600), overflow: TextOverflow.ellipsis),
+              const SizedBox(height: 10),
+              Row(children: [
+                Expanded(child: SizedBox(height: 40,
+                    child: OutlinedButton(onPressed: onViewProfile,
+                        style: OutlinedButton.styleFrom(side: const BorderSide(color: AppColors.primary, width: 1.5), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)), padding: EdgeInsets.zero),
+                        child: const Text('View Profile', style: TextStyle(fontFamily: 'Inter', fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.primary))))),
+                const SizedBox(width: 8),
+                Expanded(child: SizedBox(height: 40,
+                    child: ElevatedButton.icon(onPressed: onMessage,
+                        icon: const Icon(Icons.chat_bubble_outline_rounded, size: 14, color: AppColors.white),
+                        label: const Text('Message', style: TextStyle(fontFamily: 'Inter', fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.white)),
+                        style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)), padding: const EdgeInsets.symmetric(horizontal: 8))))),
+              ]),
             ]),
-          ]),
-        ),
-      ]),
-    );
+          ),
+        ]));
   }
 
   Widget _avatarWidget() {

@@ -155,12 +155,14 @@ class AuthProvider extends ChangeNotifier {
 
       // Backend ko bhejo
       final result = await AuthService.googleSignIn(idToken: firebaseIdToken);
+      print("🔍 Google signin result: $result");
 
       if (result['success']) {
         final data = result['data'];
+        print("🔍 Data from backend: $data");
         _isLoggedIn = true;
-        _userId = data['user_id'];
-        _fullName = data['full_name'];
+        _userId = data['user_id']?.toString();
+        _fullName = data['full_name']?.toString();
         _isVerified = data['is_verified'] ?? true;
         _profileComplete = data['profile_complete'] ?? false;
         await saveFcmToken();
@@ -171,7 +173,9 @@ class AuthProvider extends ChangeNotifier {
       _isLoading = false;
       notifyListeners();
       return result;
-    } catch (e) {
+    } catch (e, stackTrace) {
+      print("❌ Google Sign In Error: $e");
+      print("❌ Stack Trace: $stackTrace");
       _isLoading = false;
       _error = e.toString();
       notifyListeners();

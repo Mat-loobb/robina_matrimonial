@@ -6,12 +6,14 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
 import 'package:flutter_callkit_incoming/entities/entities.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:http/http.dart' as http;
 import 'package:uuid/uuid.dart';
 
 import 'theme/app_theme.dart';
 import 'utils/app_constants.dart';
 import 'services/storage_service.dart';
+import 'services/api_client.dart';
 import 'screens/onboarding/splash_screen.dart';
 import 'screens/onboarding/onboarding_screen.dart';
 import 'screens/auth/login_screen.dart';
@@ -22,30 +24,35 @@ import 'screens/home/home_screen.dart';
 import 'screens/home/user_detail_screen.dart';
 import 'screens/matches/matches_screen.dart';
 import 'screens/interest/interest_requests_screen.dart';
-import 'screens/inbox/inbox_screen.dart'; // ✅ ChatScreen bhi yahan se aata hai
+import 'screens/inbox/inbox_screen.dart';
 import 'screens/calls/call_screens.dart';
 import 'screens/filter/filter_screen.dart';
 import 'screens/profile/my_profile_screen.dart';
 import 'screens/premium/premium_screen.dart';
-import 'screens/settings/settings_screen.dart';
+import 'screens/settings/settings_screen.dart' hide HelpSupportScreen;
 import 'providers/auth_provider.dart';
 import 'providers/profile_provider.dart';
+import 'providers/chat_provider.dart';
 import 'screens/notifications/notifications_screen.dart';
 import 'screens/profile/profile_views_screen.dart';
 
-// 🔥 Background message handler — top level zaroori hai
+// ─── Local notifications plugin (foreground mein show karne ke liye) ─────────
+final FlutterLocalNotificationsPlugin _localNotif =
+FlutterLocalNotificationsPlugin();
+
+// ─── Background FCM handler — top level function zaroori ─────────────────────
 Future<void> _firebaseBackgroundHandler(RemoteMessage message) async {
   await Firebase.initializeApp();
-  print("📩 Background message: ${message.messageId}");
   if (message.data['type'] == 'call') {
     await _showCallkitIncoming(message.data);
   }
 }
 
-// 📞 WhatsApp style incoming call screen
+// ─── Callkit incoming — WhatsApp style ───────────────────────────────────────
 Future<void> _showCallkitIncoming(Map<String, dynamic> data) async {
-  final callUuid = (data['call_log_id'] != null && data['call_log_id'].isNotEmpty)
-      ? data['call_log_id']
+  final callUuid =
+  (data['call_log_id'] != null && data['call_log_id'].toString().isNotEmpty)
+      ? data['call_log_id'].toString()
       : const Uuid().v4();
 
   final params = CallKitParams(
@@ -94,22 +101,48 @@ Future<void> _showCallkitIncoming(Map<String, dynamic> data) async {
   await FlutterCallkitIncoming.showCallkitIncoming(params);
 }
 
+// ─── MAIN ─────────────────────────────────────────────────────────────────────
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp();
   FirebaseMessaging.onBackgroundMessage(_firebaseBackgroundHandler);
 
+  // Local notifications init — foreground mein show karne ke liye
+  const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
+  const iosInit = DarwinInitializationSettings();
+  await _localNotif.initialize(
+    const InitializationSettings(android: androidInit, iOS: iosInit),
+    onDidReceiveNotificationResponse: (details) {
+      // Notification tap pe handle
+      if (details.payload != null) {
+        try {
+          final data = jsonDecode(details.payload!);
+          _handleNotificationTap(data);
+        } catch (_) {}
+      }
+    },
+  );
+
+  // Android notification channel
+  const channel = AndroidNotificationChannel(
+    'robina_general',
+    'Robina Notifications',
+    description: 'Messages, interests, profile views',
+    importance: Importance.high,
+  );
+  await _localNotif
+      .resolvePlatformSpecificImplementation<
+      AndroidFlutterLocalNotificationsPlugin>()
+      ?.createNotificationChannel(channel);
+
   SystemChrome.setPreferredOrientations([
     DeviceOrientation.portraitUp,
     DeviceOrientation.portraitDown,
   ]);
-
-  SystemChrome.setSystemUIOverlayStyle(
-    const SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
-      statusBarIconBrightness: Brightness.light,
-    ),
-  );
+  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: Brightness.light,
+  ));
 
   runApp(
     MultiProvider(
@@ -117,147 +150,143 @@ void main() async {
         ChangeNotifierProvider(create: (_) => AuthProvider()),
         ChangeNotifierProvider(create: (_) => ProfileProvider()),
         ChangeNotifierProvider(create: (_) => CallState()),
+        ChangeNotifierProvider(create: (_) => ChatProvider()),
       ],
       child: const RobinaApp(),
     ),
   );
 }
 
+// ─── Notification tap handler — global (background + foreground) ──────────────
+void _handleNotificationTap(Map<String, dynamic> data) {
+  final nav = RobinaApp.navigatorKey.currentState;
+  if (nav == null) return;
+  final type = data['type'];
+  switch (type) {
+    case 'call':
+      // ✅ WhatsApp style: notification tap pe CallKit Accept/Decline UI dikhao
+      // Direct call screen open karna galat tha — user ko Accept/Decline nahi milta tha
+      _showCallkitIncoming(data);
+      break;
+    case 'message':
+      nav.pushNamed(AppRoutes.inbox);
+      break;
+    case 'interest':
+    case 'interest_accepted':
+      nav.pushNamed(AppRoutes.interestRequests);
+      break;
+    case 'profile_view':
+      nav.pushNamed(AppRoutes.profileViews);
+      break;
+    default:
+      nav.pushNamed(AppRoutes.notifications);
+  }
+}
+
+// ─── Show local notification (foreground) ────────────────────────────────────
+Future<void> _showLocalNotification(RemoteMessage message) async {
+  final notif = message.notification;
+  final title = notif?.title ?? '';
+  final body = notif?.body ?? '';
+  if (title.isEmpty && body.isEmpty) return;
+
+  await _localNotif.show(
+    message.hashCode,
+    title,
+    body,
+    const NotificationDetails(
+      android: AndroidNotificationDetails(
+        'robina_general',
+        'Robina Notifications',
+        channelDescription: 'Messages, interests, profile views',
+        importance: Importance.high,
+        priority: Priority.high,
+        icon: '@mipmap/ic_launcher',
+      ),
+      iOS: DarwinNotificationDetails(
+        presentAlert: true,
+        presentBadge: true,
+        presentSound: true,
+      ),
+    ),
+    payload: jsonEncode(message.data),
+  );
+}
+
+// ─── ROBINA APP ───────────────────────────────────────────────────────────────
 class RobinaApp extends StatefulWidget {
   const RobinaApp({super.key});
 
+  // FIX: Single navigatorKey — used everywhere
+  static final GlobalKey<NavigatorState> navigatorKey =
+  GlobalKey<NavigatorState>();
+
   @override
   State<RobinaApp> createState() => _RobinaAppState();
-
-  static final navigatorKey = GlobalKey<NavigatorState>();
 }
 
 class _RobinaAppState extends State<RobinaApp> {
   @override
   void initState() {
     super.initState();
-    setupFCM();
+    _setupFCM();
     _setupCallKit();
-  }
-
-  void _setupCallKit() {
-    FlutterCallkitIncoming.onEvent.listen((CallEvent? event) {
-      if (event == null) return;
-      switch (event.event) {
-        case Event.actionCallAccept:
-          final extra = event.body['extra'] ?? {};
-          RobinaApp.navigatorKey.currentState?.pushNamed(
-            extra['call_type'] == 'video'
-                ? AppRoutes.videoCall
-                : AppRoutes.audioCall,
-            arguments: {
-              'name': extra['caller_name'] ?? 'User',
-              'userId': extra['caller_id'] ?? '',
-              'channelName': extra['channel_id'] ?? '',
-            },
-          );
-          break;
-        case Event.actionCallDecline:
-          final extra = event.body['extra'] ?? {};
-          _declineCall(extra['call_log_id'] ?? '');
-          break;
-        case Event.actionCallEnded:
-          print("📵 Call ended");
-          break;
-        case Event.actionCallTimeout:
-          print("⏰ Call timeout");
-          break;
-        default:
-          break;
-      }
+    // Connect WebSocket globally
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      Provider.of<ChatProvider>(context, listen: false).connectWs();
     });
+    // FIX: ApiClient ko same navigatorKey do — 401 redirect kaam karega
+    ApiClient.navigatorKey = RobinaApp.navigatorKey;
   }
 
-  Future<void> _declineCall(String callLogId) async {
-    if (callLogId.isEmpty) return;
-    try {
-      final authToken = await StorageService.getToken();
-      if (authToken == null) return;
-      await http.post(
-        Uri.parse('${AppConstants.baseUrl}/calls/decline?call_log_id=$callLogId'),
-        headers: {'Authorization': 'Bearer $authToken'},
-      );
-      print("✅ Call declined");
-    } catch (e) {
-      print("❌ Decline error: $e");
-    }
-  }
+  // ─── FCM Setup ──────────────────────────────────────────────
+  void _setupFCM() async {
+    final messaging = FirebaseMessaging.instance;
 
-  void setupFCM() async {
-    FirebaseMessaging messaging = FirebaseMessaging.instance;
+    await messaging.requestPermission(alert: true, badge: true, sound: true);
 
-    NotificationSettings settings = await messaging.requestPermission(
-      alert: true,
-      badge: true,
-      sound: true,
-    );
-    print("🔔 Permission: ${settings.authorizationStatus}");
+    // Save token
+    final token = await messaging.getToken();
+    if (token != null) await _saveFcmToken(token);
 
-    String? token = await messaging.getToken();
-    print("🔥 FCM TOKEN: $token");
+    messaging.onTokenRefresh.listen((t) => _saveFcmToken(t));
 
-    if (token != null) {
-      await _saveFcmToken(token);
-    }
-
-    FirebaseMessaging.instance.onTokenRefresh.listen((newToken) async {
-      print("🔄 FCM Token refreshed: $newToken");
-      await _saveFcmToken(newToken);
-    });
-
-    FirebaseMessaging.onMessage.listen((RemoteMessage message) {
-      print("📩 Foreground: ${message.notification?.title}");
-      if (message.data['type'] == 'call') {
-        _showCallkitIncoming(message.data);
+    // FIX: Foreground — show local notification for ALL types
+    FirebaseMessaging.onMessage.listen((RemoteMessage message) async {
+      final type = message.data['type'];
+      if (type == 'call') {
+        // Call = callkit screen (no local notif)
+        await _showCallkitIncoming(message.data);
+      } else {
+        // Message / interest / profile_view = local notification
+        await _showLocalNotification(message);
       }
     });
 
-    FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
+    // Background tap
+    FirebaseMessaging.onMessageOpenedApp.listen((message) {
       _handleNotificationTap(message.data);
     });
 
-    RemoteMessage? initialMessage = await messaging.getInitialMessage();
-    if (initialMessage != null) {
+    // App killed state se call notification tap karne pe
+    final initial = await messaging.getInitialMessage();
+    if (initial != null) {
       Future.delayed(const Duration(seconds: 1), () {
-        _handleNotificationTap(initialMessage.data);
+        if (initial.data['type'] == 'call') {
+          // ✅ Killed state mein bhi CallKit Accept/Decline UI dikhao
+          _showCallkitIncoming(initial.data);
+        } else {
+          _handleNotificationTap(initial.data);
+        }
       });
-    }
-  }
-
-  void _handleNotificationTap(Map<String, dynamic> data) {
-    final type = data['type'];
-    if (type == 'call') {
-      RobinaApp.navigatorKey.currentState?.pushNamed(
-        data['call_type'] == 'video'
-            ? AppRoutes.videoCall
-            : AppRoutes.audioCall,
-        arguments: {
-          'name': data['caller_name'] ?? 'User',
-          'userId': data['caller_id'] ?? '',
-          'channelName': data['channel_id'] ?? '',
-        },
-      );
-    } else if (type == 'message') {
-      RobinaApp.navigatorKey.currentState?.pushNamed(AppRoutes.inbox);
-    } else if (type == 'interest') {
-      RobinaApp.navigatorKey.currentState
-          ?.pushNamed(AppRoutes.interestRequests);
     }
   }
 
   Future<void> _saveFcmToken(String token) async {
     try {
       final authToken = await StorageService.getToken();
-      if (authToken == null || authToken.isEmpty) {
-        print("⚠️ Auth token nahi mila — FCM token baad mein save hoga");
-        return;
-      }
-      final response = await http.post(
+      if (authToken == null || authToken.isEmpty) return;
+      await http.post(
         Uri.parse('${AppConstants.baseUrl}/notifications/save-token'),
         headers: {
           'Content-Type': 'application/json',
@@ -265,14 +294,105 @@ class _RobinaAppState extends State<RobinaApp> {
         },
         body: jsonEncode({'fcm_token': token}),
       );
-      if (response.statusCode == 200) {
-        print("✅ FCM Token saved!");
-      } else {
-        print("⚠️ FCM save failed: ${response.statusCode}");
+    } catch (_) {}
+  }
+
+  // ─── CallKit Setup ──────────────────────────────────────────
+  void _setupCallKit() async {
+    // Check if there are active calls when app boots
+    // TEMPORARILY DISABLED to test if this is causing the "mali_gralloc" native crash
+    /*
+    try {
+      final calls = await FlutterCallkitIncoming.activeCalls();
+      if (calls is List && calls.isNotEmpty) {
+        final extra = calls[0]['extra'] as Map? ?? {};
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          RobinaApp.navigatorKey.currentState?.pushNamed(
+            extra['call_type'] == 'video' ? AppRoutes.videoCall : AppRoutes.audioCall,
+            arguments: {
+              'name': extra['caller_name'] ?? 'User',
+              'userId': extra['caller_id'] ?? '',
+              'channelName': extra['channel_id'] ?? '',
+            },
+          );
+        });
       }
-    } catch (e) {
-      print("❌ FCM Token save error: $e");
-    }
+    } catch (_) {}
+    */
+
+    FlutterCallkitIncoming.onEvent.listen((CallEvent? event) {
+      if (event == null) return;
+      final extra = event.body['extra'] as Map? ?? {};
+      switch (event.event) {
+        case Event.actionCallAccept:
+          final channelName = extra['channel_id']?.toString() ?? '';
+          final callerId = extra['caller_id']?.toString() ?? '';
+          final callLogId = extra['call_log_id']?.toString() ?? '';
+          
+          if (callLogId.isNotEmpty) {
+            _acceptCall(callLogId);
+          }
+
+          // ✅ Double safety: channel hona chahiye + caller_id check
+          // Agar callerId == myId, to main caller hoon — already screen mein hoon
+          // Agar callerId != myId, to main receiver hoon — screen push karo
+          if (channelName.isNotEmpty) {
+            StorageService.getUserId().then((myId) {
+              // Sirf receiver ke liye push karo (caller ko nahi)
+              if (callerId != (myId ?? '___')) {
+                RobinaApp.navigatorKey.currentState?.pushNamed(
+                  extra['call_type'] == 'video'
+                      ? AppRoutes.videoCall
+                      : AppRoutes.audioCall,
+                  arguments: {
+                    'name': extra['caller_name'] ?? 'User',
+                    'userId': callerId,
+                    'channelName': channelName,
+                  },
+                );
+              }
+            });
+          }
+          break;
+        case Event.actionCallDecline:
+          _declineCall(extra['call_log_id']?.toString() ?? '');
+          break;
+        case Event.actionCallEnded:
+        case Event.actionCallTimeout:
+          // Call end/timeout pe screen pop karo
+          final nav = RobinaApp.navigatorKey.currentState;
+          if (nav != null && nav.canPop()) {
+            try { nav.pop(); } catch (_) {}
+          }
+          break;
+        default:
+          break;
+      }
+    });
+  }
+
+  Future<void> _acceptCall(String callLogId) async {
+    if (callLogId.isEmpty) return;
+    try {
+      final token = await StorageService.getToken();
+      if (token == null) return;
+      await http.post(
+        Uri.parse('${AppConstants.baseUrl}/calls/accept?call_log_id=$callLogId'),
+        headers: {'Authorization': 'Bearer $token'},
+      );
+    } catch (_) {}
+  }
+
+  Future<void> _declineCall(String callLogId) async {
+    if (callLogId.isEmpty) return;
+    try {
+      final token = await StorageService.getToken();
+      if (token == null) return;
+      await http.post(
+        Uri.parse('${AppConstants.baseUrl}/calls/decline?call_log_id=$callLogId'),
+        headers: {'Authorization': 'Bearer $token'},
+      );
+    } catch (_) {}
   }
 
   @override
@@ -282,6 +402,7 @@ class _RobinaAppState extends State<RobinaApp> {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.theme,
       initialRoute: AppRoutes.logo,
+      // FIX: Single navigatorKey — same as RobinaApp.navigatorKey
       navigatorKey: RobinaApp.navigatorKey,
       onGenerateRoute: _generateRoute,
       builder: (context, child) {
@@ -338,6 +459,27 @@ class _RobinaAppState extends State<RobinaApp> {
       case AppRoutes.forgotPassword:
         page = const ForgotPasswordScreen();
         break;
+      case AppRoutes.verifyOtp:
+        final args = settings.arguments as Map<String, dynamic>?;
+        page = VerifyOtpScreen(
+          email: args?['email'] ?? '',
+          flow: args?['flow'] ?? 'forgot',
+        );
+        break;
+      case AppRoutes.signUpVerifyOtp:
+        final args = settings.arguments as Map<String, dynamic>?;
+        page = VerifyOtpScreen(
+          email: args?['email'] ?? '',
+          flow: args?['flow'] ?? 'signup',
+          password: args?['password'] ?? '',
+        );
+        break;
+      case AppRoutes.resetPassword:
+        page = const ResetPasswordScreen();
+        break;
+      case AppRoutes.resetSuccess:
+        page = const ResetSuccessScreen();
+        break;
       case AppRoutes.signUp:
         page = const SignUpScreen();
         break;
@@ -373,10 +515,15 @@ class _RobinaAppState extends State<RobinaApp> {
         page = const InboxScreen();
         break;
       case AppRoutes.chat:
+      // FIX: All chat args properly passed
         final args = settings.arguments as Map?;
         page = ChatScreen(
           name: args?['name'] ?? 'User',
           userId: args?['userId'] ?? '',
+          conversationId: args?['conversationId'] ?? '',
+          photoUrl: args?['photoUrl'] ?? '',
+          isOnline: args?['isOnline'] == true,
+          lastSeen: args?['lastSeen'] ?? '',
         );
         break;
       case AppRoutes.audioCall:
@@ -409,6 +556,12 @@ class _RobinaAppState extends State<RobinaApp> {
         break;
       case AppRoutes.settings:
         page = const SettingsScreen();
+        break;
+      case AppRoutes.blockedUsers:
+        page = const BlockedUsersScreen();
+        break;
+      case AppRoutes.helpSupport:
+        page = const HelpSupportScreen();
         break;
       default:
         page = const Scaffold(

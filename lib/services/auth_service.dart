@@ -206,7 +206,15 @@ class AuthService {
     if (e.runtimeType.toString().contains('DioException')) {
       final response = (e as dynamic).response;
       if (response != null) {
-        final detail = response.data['detail'] ?? 'Something went wrong';
+        final data = response.data;
+        String detail = 'Something went wrong';
+        if (data is Map) {
+          detail = data['detail']?.toString() ?? 'Something went wrong';
+        } else if (data is List && data.isNotEmpty) {
+          detail = data[0]['msg']?.toString() ?? 'Something went wrong';
+        } else if (data is String) {
+          detail = data;
+        }
         return {'success': false, 'message': detail};
       }
     }

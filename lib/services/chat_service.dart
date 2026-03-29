@@ -1,3 +1,5 @@
+import 'dart:io';
+import 'package:dio/dio.dart';
 import '../utils/api_constants.dart';
 import 'api_client.dart';
 import 'storage_service.dart';
@@ -62,6 +64,35 @@ class ChatService {
           'receiver_id': receiverId,
           'content': content,
         },
+      );
+      return {'success': true, 'data': response.data};
+    } catch (e) {
+      return _handleError(e);
+    }
+  }
+
+  // ✅ Send media message (image / video)
+  static Future<Map<String, dynamic>> sendMediaMessage({
+    required String receiverId,
+    required String filePath,
+    required String mediaType,
+  }) async {
+    try {
+      final file = File(filePath);
+      final fileName = filePath.split('/').last;
+
+      final formData = FormData.fromMap({
+        'receiver_id': receiverId,
+        'media_type': mediaType,
+        'file': await MultipartFile.fromFile(
+          file.path,
+          filename: fileName,
+        ),
+      });
+
+      final response = await ApiClient.post(
+        '/chat/send-media',
+        data: formData,
       );
       return {'success': true, 'data': response.data};
     } catch (e) {

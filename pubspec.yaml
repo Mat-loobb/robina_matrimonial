@@ -1,6 +1,6 @@
 name: robina_matrimonial
 description: Robina Matrimonial - Pakistan's Premier Muslim Matrimonial App
-version: 1.0.1+2   # 👈 CHANGE KIYA HAI
+version: 1.0.4+5
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
@@ -34,7 +34,7 @@ dependencies:
   font_awesome_flutter: ^10.7.0
   flutter_animate: ^4.5.0
   cupertino_icons: ^1.0.6
-  share_plus: ^7.2.2
+  share_plus: ^7.2.1
   provider: ^6.1.1
   web_socket_channel: ^2.4.0
   agora_rtc_engine: ^6.3.0
@@ -45,7 +45,10 @@ dependencies:
   flutter_callkit_incoming: ^2.0.0
   uuid: ^4.3.3
   firebase_auth: ^5.7.0
-
+  flutter_local_notifications: ^17.0.0
+  flutter_sound: ^9.2.13  # record ki jagah — modern Gradle compatible
+  photo_view: ^0.15.0
+  video_player: ^2.9.2
 
 dev_dependencies:
   flutter_test:

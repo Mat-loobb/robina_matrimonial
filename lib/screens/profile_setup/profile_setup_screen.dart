@@ -33,7 +33,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
   String _maritalStatus = '', _caste = '', _motherTongue = '';
   String _houseOwnership = '', _houseSize = '';
   String _country = '', _city = '';
-  String _religion = 'Islam', _sect = '';
+  String _sect = '';
   String _familyStatus = '', _familyValues = '', _siblings = '';
   String _education = '', _employment = '', _income = '';
   final TextEditingController _institutionCtrl = TextEditingController();
@@ -59,8 +59,8 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
     if (p['date_of_birth'] != null) {
       try { _dob = DateTime.parse(p['date_of_birth']); } catch (_) {}
     }
-    _height = p['height_cm'] != null ? '${p['height_cm']} cm' : '';
-    _weight = p['weight_kg'] != null ? '${p['weight_kg']} kg' : '';
+    _height = p['height_cm'] != null ? '${p['height_cm'].toString()} cm' : '';
+    _weight = p['weight_kg'] != null ? '${p['weight_kg'].toString()} kg' : '';
     _maritalStatus = p['marital_status'] ?? '';
     _caste = p['caste'] ?? '';
     _motherTongue = p['mother_tongue'] ?? '';
@@ -75,7 +75,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
     _sect = p['sect'] ?? '';
     _familyStatus = p['family_status'] ?? '';
     _familyValues = p['family_values'] ?? '';
-    _siblings = p['siblings_count'] ?? '';
+    _siblings = p['siblings_count']?.toString() ?? '';
 
     // Step 4
     _education = p['education'] ?? '';
@@ -90,9 +90,9 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
     _smoking = p['smoking'] ?? '';
     _livingStyle = p['living_style'] ?? '';
 
-    // Step 6
-    _prefAgeMin = p['pref_age_min'] ?? 18;
-    _prefAgeMax = p['pref_age_max'] ?? 35;
+    // Step 6 — ✅ int.tryParse se safe conversion
+    _prefAgeMin = int.tryParse(p['pref_age_min']?.toString() ?? '') ?? 18;
+    _prefAgeMax = int.tryParse(p['pref_age_max']?.toString() ?? '') ?? 35;
     if (p['pref_caste'] != null) {
       _prefCaste = List<String>.from(p['pref_caste']);
     }
@@ -189,9 +189,8 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
         await context.read<AuthProvider>().checkLoginStatus();
         if (!mounted) return;
         if (widget.isEditMode) {
-          // ✅ Edit mode — sirf back jao
           showAppSnackBar(context, 'Profile updated successfully!');
-          Navigator.of(context).pop(true); // true = updated
+          Navigator.of(context).pop(true);
         } else {
           showAppSnackBar(context, 'Profile setup complete!');
           Navigator.of(context).pushReplacementNamed(AppRoutes.home);
@@ -262,7 +261,6 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
         ),
         child: Row(
           children: [
-            // ✅ Edit mode mein Skip button bhi dikhao
             if (widget.isEditMode) ...[
               Expanded(
                 child: SizedBox(
