@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:robina_matrimonial/theme/app_theme.dart';
-import 'package:robina_matrimonial/utils/app_constants.dart';
 import 'package:robina_matrimonial/widgets/common_widgets.dart';
 import 'package:robina_matrimonial/services/notification_service.dart';
 

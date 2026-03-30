@@ -25,6 +25,8 @@ import 'screens/home/user_detail_screen.dart';
 import 'screens/matches/matches_screen.dart';
 import 'screens/interest/interest_requests_screen.dart';
 import 'screens/inbox/inbox_screen.dart';
+import 'screens/inbox/chat_screen.dart';
+import 'screens/inbox/blocked_users_screen.dart';
 import 'screens/calls/call_screens.dart';
 import 'screens/filter/filter_screen.dart';
 import 'screens/profile/my_profile_screen.dart';
@@ -33,6 +35,7 @@ import 'screens/settings/settings_screen.dart' hide HelpSupportScreen;
 import 'providers/auth_provider.dart';
 import 'providers/profile_provider.dart';
 import 'providers/chat_provider.dart';
+import 'providers/call_state.dart';
 import 'screens/notifications/notifications_screen.dart';
 import 'screens/profile/profile_views_screen.dart';
 
@@ -186,8 +189,13 @@ void _handleNotificationTap(Map<String, dynamic> data) {
 // ─── Show local notification (foreground) ────────────────────────────────────
 Future<void> _showLocalNotification(RemoteMessage message) async {
   final notif = message.notification;
-  final title = notif?.title ?? '';
-  final body = notif?.body ?? '';
+  String title = notif?.title ?? '';
+  String body = notif?.body ?? '';
+
+  // ✅ Data-only message handle karo
+  if (title.isEmpty) title = message.data['title'] ?? 'New Notification';
+  if (body.isEmpty) body = message.data['body'] ?? message.data['content'] ?? '';
+
   if (title.isEmpty && body.isEmpty) return;
 
   await _localNotif.show(
@@ -199,9 +207,12 @@ Future<void> _showLocalNotification(RemoteMessage message) async {
         'robina_general',
         'Robina Notifications',
         channelDescription: 'Messages, interests, profile views',
-        importance: Importance.high,
+        importance: Importance.max,
         priority: Priority.high,
         icon: '@mipmap/ic_launcher',
+        // ✅ Add sound/vibration for importance
+        playSound: true,
+        enableVibration: true,
       ),
       iOS: DarwinNotificationDetails(
         presentAlert: true,
@@ -229,14 +240,25 @@ class _RobinaAppState extends State<RobinaApp> {
   @override
   void initState() {
     super.initState();
-    _setupFCM();
-    _setupCallKit();
-    // Connect WebSocket globally
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      Provider.of<ChatProvider>(context, listen: false).connectWs();
-    });
     // FIX: ApiClient ko same navigatorKey do — 401 redirect kaam karega
     ApiClient.navigatorKey = RobinaApp.navigatorKey;
+
+    // Delay 1: FCM + CallKit — heavy native plugins (800ms delay)
+    Future.delayed(const Duration(milliseconds: 800), () {
+      if (!mounted) return;
+      _setupFCM();
+      _setupCallKit();
+    });
+
+    // Delay 2: WebSocket — only connect if user is already logged in
+    // Using 1.5s to ensure token is readable after StorageService init
+    Future.delayed(const Duration(milliseconds: 1500), () async {
+      if (!mounted) return;
+      final token = await StorageService.getToken();
+      if (token != null && token.isNotEmpty && mounted) {
+        Provider.of<ChatProvider>(context, listen: false).connectWs();
+      }
+    });
   }
 
   // ─── FCM Setup ──────────────────────────────────────────────
@@ -255,8 +277,16 @@ class _RobinaAppState extends State<RobinaApp> {
     FirebaseMessaging.onMessage.listen((RemoteMessage message) async {
       final type = message.data['type'];
       if (type == 'call') {
-        // Call = callkit screen (no local notif)
+        
         await _showCallkitIncoming(message.data);
+      } else if (type == 'message') {
+        // Agar user usi chat ke ander betha hai tou oper notification mat dikhao
+        final cid = message.data['conversation_id'];
+        final cp = context.read<ChatProvider>();
+        if (cp.activeConversationId.isNotEmpty && cp.activeConversationId == cid) {
+          return; // Ignore local notification
+        }
+        await _showLocalNotification(message);
       } else {
         // Message / interest / profile_view = local notification
         await _showLocalNotification(message);
@@ -298,28 +328,31 @@ class _RobinaAppState extends State<RobinaApp> {
   }
 
   // ─── CallKit Setup ──────────────────────────────────────────
-  void _setupCallKit() async {
-    // Check if there are active calls when app boots
-    // TEMPORARILY DISABLED to test if this is causing the "mali_gralloc" native crash
-    /*
-    try {
-      final calls = await FlutterCallkitIncoming.activeCalls();
-      if (calls is List && calls.isNotEmpty) {
-        final extra = calls[0]['extra'] as Map? ?? {};
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          RobinaApp.navigatorKey.currentState?.pushNamed(
-            extra['call_type'] == 'video' ? AppRoutes.videoCall : AppRoutes.audioCall,
-            arguments: {
-              'name': extra['caller_name'] ?? 'User',
-              'userId': extra['caller_id'] ?? '',
-              'channelName': extra['channel_id'] ?? '',
-            },
-          );
-        });
-      }
-    } catch (_) {}
-    */
+  void _setupCallKit() {
+    // activeCalls check \u2014 non-blocking microtask (Killed state launch)
+    Future.microtask(() async {
+      try {
+        final calls = await FlutterCallkitIncoming.activeCalls();
+        if (calls is List && calls.isNotEmpty) {
+          final extra = calls[0]['extra'] as Map? ?? {};
+          final callLogId = extra['call_log_id']?.toString() ?? '';
+          if (callLogId.isNotEmpty) _acceptCall(callLogId);
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            RobinaApp.navigatorKey.currentState?.pushNamed(
+              extra['call_type'] == 'video' ? AppRoutes.videoCall : AppRoutes.audioCall,
+              arguments: {
+                'name': extra['caller_name'] ?? 'User',
+                'userId': extra['caller_id'] ?? '',
+                'channelName': extra['channel_id'] ?? '',
+                'callLogId': callLogId,
+              },
+            );
+          });
+        }
+      } catch (_) {}
+    });
 
+    // Register event listener immediately (non-blocking)
     FlutterCallkitIncoming.onEvent.listen((CallEvent? event) {
       if (event == null) return;
       final extra = event.body['extra'] as Map? ?? {};
@@ -333,21 +366,17 @@ class _RobinaAppState extends State<RobinaApp> {
             _acceptCall(callLogId);
           }
 
-          // ✅ Double safety: channel hona chahiye + caller_id check
-          // Agar callerId == myId, to main caller hoon — already screen mein hoon
-          // Agar callerId != myId, to main receiver hoon — screen push karo
           if (channelName.isNotEmpty) {
             StorageService.getUserId().then((myId) {
-              // Sirf receiver ke liye push karo (caller ko nahi)
               if (callerId != (myId ?? '___')) {
-                RobinaApp.navigatorKey.currentState?.pushNamed(
-                  extra['call_type'] == 'video'
-                      ? AppRoutes.videoCall
-                      : AppRoutes.audioCall,
+                final nav = RobinaApp.navigatorKey.currentState;
+                nav?.pushNamed(
+                  extra['call_type'] == 'video' ? AppRoutes.videoCall : AppRoutes.audioCall,
                   arguments: {
                     'name': extra['caller_name'] ?? 'User',
                     'userId': callerId,
                     'channelName': channelName,
+                    'callLogId': callLogId,
                   },
                 );
               }
@@ -405,39 +434,7 @@ class _RobinaAppState extends State<RobinaApp> {
       // FIX: Single navigatorKey — same as RobinaApp.navigatorKey
       navigatorKey: RobinaApp.navigatorKey,
       onGenerateRoute: _generateRoute,
-      builder: (context, child) {
-        return Consumer<CallState>(
-          builder: (context, callState, _) {
-            return Stack(
-              children: [
-                child!,
-                if (callState.isInCall)
-                  Positioned(
-                    top: MediaQuery.of(context).padding.top,
-                    left: 0,
-                    right: 0,
-                    child: ActiveCallBanner(
-                      calleeName: callState.calleeName,
-                      callType: callState.callType,
-                      onTap: () {
-                        RobinaApp.navigatorKey.currentState?.pushNamed(
-                          callState.callType == 'video'
-                              ? AppRoutes.videoCall
-                              : AppRoutes.audioCall,
-                          arguments: {
-                            'name': callState.calleeName,
-                            'userId': '',
-                          },
-                        );
-                      },
-                      onEnd: () => callState.endCall(),
-                    ),
-                  ),
-              ],
-            );
-          },
-        );
-      },
+      builder: (context, child) => child!,
     );
   }
 
@@ -529,17 +526,17 @@ class _RobinaAppState extends State<RobinaApp> {
       case AppRoutes.audioCall:
         final args = settings.arguments as Map?;
         page = AudioCallScreen(
-          calleeName: args?['name'] ?? 'User',
-          calleeId: args?['userId'] ?? '',
-          channelName: args?['channelName'],
+          name: args?['name'] ?? 'User',
+          userId: args?['userId'] ?? '',
+          isIncoming: args?['isIncoming'] == true,
         );
         break;
       case AppRoutes.videoCall:
         final args = settings.arguments as Map?;
         page = VideoCallScreen(
-          calleeName: args?['name'] ?? 'User',
-          calleeId: args?['userId'] ?? '',
-          channelName: args?['channelName'],
+          name: args?['name'] ?? 'User',
+          userId: args?['userId'] ?? '',
+          isIncoming: args?['isIncoming'] == true,
         );
         break;
       case AppRoutes.filter:
@@ -561,7 +558,7 @@ class _RobinaAppState extends State<RobinaApp> {
         page = const BlockedUsersScreen();
         break;
       case AppRoutes.helpSupport:
-        page = const HelpSupportScreen();
+        page = const Scaffold(body: Center(child: Text('Help & Support Coming Soon')));
         break;
       default:
         page = const Scaffold(

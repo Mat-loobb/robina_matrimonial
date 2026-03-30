@@ -2,232 +2,308 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
-import '../services/chat_service.dart';
+import '../services/storage_service.dart';
 import '../services/api_client.dart';
-import '../utils/api_constants.dart';
+import '../utils/app_constants.dart';
 
 class ChatProvider extends ChangeNotifier {
-  WebSocketChannel? _ws;
-  StreamSubscription? _wsSub;
+  WebSocketChannel? _channel;
+  StreamSubscription? _sub;
+  Timer? _reconnectTimer;
+  Timer? _pingTimer;
+  bool _disposed = false;
+
   bool _isConnected = false;
+  bool _isLoadingConversations = false;
+  int _missedCallsCount = 0;
+  String _searchQuery = '';
+  String _activeConversationId = '';
+  String _myUserId = '';
 
-  // Broadcast for raw events
-  final StreamController<Map<String, dynamic>> _wsEvents = StreamController<Map<String, dynamic>>.broadcast();
-  Stream<Map<String, dynamic>> get wsEvents => _wsEvents.stream;
+  List<Map<String, dynamic>> _conversations = [];
+  Set<String> _onlineUserIds = {};
+  Set<String> _blockedByMe = {};
+  Set<String> _blockedByThem = {};
 
-  
-  List<Map<String, dynamic>> conversations = [];
-  bool isLoadingConversations = true;
-  String searchQuery = '';
-  int missedCallsCount = 0;
-
-  
-  String? activeConversationId;
-  List<Map<String, dynamic>> currentMessages = [];
-  bool isOtherUserTyping = false;
-  bool isOtherUserRecording = false;
+  final StreamController<Map<String, dynamic>> _eventController =
+      StreamController<Map<String, dynamic>>.broadcast();
 
   bool get isConnected => _isConnected;
+  bool get isLoadingConversations => _isLoadingConversations;
+  int get missedCallsCount => _missedCallsCount;
+  String get activeConversationId => _activeConversationId;
+  Stream<Map<String, dynamic>> get wsEvents => _eventController.stream;
+  Set<String> get onlineUserIds => Set.from(_onlineUserIds);
+  Set<String> get blockedByMe => Set.from(_blockedByMe);
+  Set<String> get blockedByThem => Set.from(_blockedByThem);
 
-  // Load conversations once
-  Future<void> loadConversations() async {
-    isLoadingConversations = true;
-    notifyListeners();
+  List<Map<String, dynamic>> get conversations => List.from(_conversations);
 
-    final result = await ChatService.getConversations();
-    if (result['success']) {
-      conversations = List<Map<String, dynamic>>.from(result['data'] ?? []);
-    }
-    isLoadingConversations = false;
-    sortConversations();
+  List<Map<String, dynamic>> get filteredConversations {
+    final q = _searchQuery.toLowerCase();
+    if (q.isEmpty) return conversations;
+    return _conversations
+        .where((c) =>
+            (c['other_user_name'] ?? '').toString().toLowerCase().contains(q))
+        .toList();
+  }
+
+  List<Map<String, dynamic>> get unreadConversations =>
+      _conversations.where((c) => (c['unread_count'] ?? 0) > 0).toList();
+
+  int get unreadCount =>
+      _conversations.fold(0, (sum, c) => sum + ((c['unread_count'] ?? 0) as int));
+
+  String get searchQuery => _searchQuery;
+
+  set searchQuery(String v) {
+    _searchQuery = v;
     notifyListeners();
   }
 
-  // Load missed calls count
-  Future<void> fetchMissedCallsCount() async {
-    try {
-      final r = await ApiClient.get('/calls/history');
-      final calls = List.from(r.data ?? []);
-      missedCallsCount = calls.where((c) =>
-          c['status'] == 'missed' &&
-          c['is_outgoing'] == false &&
-          (c['is_seen'] == false || c['is_seen'] == null)).length;
+  void setActiveConversation(String id) {
+    _activeConversationId = id;
+    // Mark as read locally
+    final idx = _conversations.indexWhere((c) => c['id'] == id);
+    if (idx != -1 && (_conversations[idx]['unread_count'] ?? 0) > 0) {
+      _conversations[idx] = Map<String, dynamic>.from(_conversations[idx])
+        ..['unread_count'] = 0;
       notifyListeners();
-    } catch (_) {}
-  }
-
-  void clearMissedCallsBadge() {
-    if (missedCallsCount > 0) {
-      missedCallsCount = 0;
-      notifyListeners();
-      try { ApiClient.post(ApiConstants.callMarkSeen); } catch (_) {}
     }
   }
 
-  // Set active chat (called when entering ChatScreen)
-  void setActiveConversation(String? conversationId) {
-    activeConversationId = conversationId;
-    if (conversationId == null) {
-      currentMessages.clear();
-      isOtherUserTyping = false;
-      isOtherUserRecording = false;
-    }
-    notifyListeners();
+  void clearActiveConversation() {
+    _activeConversationId = '';
   }
 
-  void markConversationAsRead(String id) {
-    for (var c in conversations) {
-      if (c['id']?.toString() == id) c['unread_count'] = 0;
-    }
-    notifyListeners();
-  }
+  bool isUserOnline(String userId) => _onlineUserIds.contains(userId);
 
-  void removeConversation(String id) {
-    conversations.removeWhere((c) => c['id']?.toString() == id);
-    notifyListeners();
-  }
+  bool isBlockedByMe(String userId) => _blockedByMe.contains(userId);
+  bool isBlockedByThem(String userId) => _blockedByThem.contains(userId);
 
-  void setCurrentMessages(List<Map<String, dynamic>> messages) {
-    currentMessages = messages;
-    notifyListeners();
-  }
-
-  void appendMessage(Map<String, dynamic> message) {
-    currentMessages.add(message);
-    notifyListeners();
-  }
-
-  // Socket Connection
   Future<void> connectWs() async {
-    if (_isConnected) return;
+    if (_disposed) return;
+    _reconnectTimer?.cancel();
+
+    _myUserId = await StorageService.getUserId() ?? '';
+    final token = await StorageService.getToken();
+    if (token == null || token.isEmpty) return;
+
+    final wsUrl = AppConstants.baseUrl
+        .replaceFirst('https://', 'wss://')
+        .replaceFirst('http://', 'ws://');
+
     try {
-      final url = await ChatService.getWsUrl();
-      _ws = WebSocketChannel.connect(Uri.parse(url));
-      _wsSub = _ws!.stream.listen(_onMessageReceived, onError: (_) {
-        _isConnected = false;
-        notifyListeners();
-        _reconnect();
-      }, onDone: () {
-        _isConnected = false;
-        notifyListeners();
-        _reconnect();
-      });
+      _channel =
+          WebSocketChannel.connect(Uri.parse('$wsUrl/chat/ws?token=$token'));
+      _sub = _channel!.stream.listen(
+        _onData,
+        onError: (_) => _scheduleReconnect(),
+        onDone: _scheduleReconnect,
+        cancelOnError: false,
+      );
       _isConnected = true;
       notifyListeners();
+
+      _pingTimer?.cancel();
+      _pingTimer = Timer.periodic(const Duration(seconds: 25), (_) {
+        sendWsMessage({'type': 'ping'});
+      });
     } catch (_) {
-      _reconnect();
+      _scheduleReconnect();
     }
   }
 
-  void _reconnect() {
-    Future.delayed(const Duration(seconds: 5), () => connectWs());
-  }
-
-  void disposeWs() {
-    _wsSub?.cancel();
-    _ws?.sink.close();
-    _wsEvents.close();
-    _isConnected = false;
-  }
-
-  // Send message to WS
-  void sendWsMessage(Map<String, dynamic> data) {
-    if (_isConnected && _ws != null) {
-      _ws!.sink.add(jsonEncode(data));
-    }
-  }
-
-  // WS Event Handler
-  void _onMessageReceived(dynamic raw) {
+  void _onData(dynamic raw) {
     try {
-      final msg = jsonDecode(raw as String);
-      _wsEvents.add(msg); // BROADCAST TO ANY SCREEN
-      
+      final msg = json.decode(raw.toString()) as Map<String, dynamic>;
       final type = msg['type'] as String? ?? '';
 
-      if (type == 'connected') {
-        _isConnected = true;
-        notifyListeners();
-      } else if (type == 'new_message') {
-        _handleNewMessage(msg);
-      } else if (type == 'user_online' || type == 'user_offline') {
-        final uid = msg['user_id']?.toString() ?? '';
-        final isOnline = type == 'user_online';
-        bool updated = false;
+      if (type == 'pong') return;
 
-        // Update Inbox list
-        for (var c in conversations) {
-          if (c['other_user_id']?.toString() == uid) {
-            c['is_online'] = isOnline;
-            if (!isOnline) c['last_seen'] = msg['last_seen'];
-            updated = true;
-          }
+      // Emit to all listeners (chat screen, call screen, etc.)
+      if (!_disposed) _eventController.add(msg);
+
+      if (type == 'new_message') {
+        _handleNewMessage(msg);
+      } else if (type == 'messages_seen') {
+        _handleMessagesSeen(msg);
+      } else if (type == 'user_online') {
+        final uid = msg['user_id']?.toString() ?? '';
+        if (uid.isNotEmpty) {
+          _onlineUserIds.add(uid);
+          _updateConvOnlineStatus(uid, true, null);
         }
-        if (updated) sortConversations();
-        notifyListeners();
-      } else if (type == 'typing' || type == 'recording') {
-        final cid = msg['conversation_id']?.toString() ?? '';
-        if (activeConversationId != null && activeConversationId == cid) {
-          if (type == 'typing') isOtherUserTyping = true;
-          if (type == 'recording') isOtherUserRecording = true;
-          notifyListeners();
+      } else if (type == 'user_offline') {
+        final uid = msg['user_id']?.toString() ?? '';
+        if (uid.isNotEmpty) {
+          _onlineUserIds.remove(uid);
+          _updateConvOnlineStatus(uid, false, msg['last_seen']);
         }
-      } else if (type == 'stop_typing') {
-        final cid = msg['conversation_id']?.toString() ?? '';
-        if (activeConversationId != null && activeConversationId == cid) {
-          isOtherUserTyping = false;
-          // Could also stop recording, usually backend sends stop_typing for both or specific stop_recording
-          isOtherUserRecording = false; 
-          notifyListeners();
-        }
-      } else if (type == 'incoming_call') {
-        // We rely purely on Firebase Messaging CallKit for incoming calls now to prevent double screen collision.
+      } else if (type == 'user_blocked') {
+        // Someone blocked me — reload conversations
+        loadConversations();
+      } else if (type == 'user_unblocked') {
+        loadConversations();
       }
     } catch (_) {}
   }
 
   void _handleNewMessage(Map<String, dynamic> msg) {
-    final cid = msg['conversation_id']?.toString();
-    if (activeConversationId != null && activeConversationId == cid) {
-      currentMessages.add(msg);
-    } else {
-      // Unread count badhao aur last message update karo
-      for (var c in conversations) {
-        if (c['id']?.toString() == cid) {
-          c['unread_count'] = (c['unread_count'] ?? 0) + 1;
-          c['last_message'] = msg['content'] ?? msg['media_url'] ?? 'Message';
-          c['last_message_time'] = msg['created_at'];
-        }
+    final convId = msg['conversation_id']?.toString() ?? '';
+    final senderId = msg['sender_id']?.toString() ?? '';
+    final isFromMe = senderId == _myUserId;
+
+    final idx = _conversations.indexWhere((c) => c['id'] == convId);
+    final content = msg['content'] ?? '';
+
+    if (idx != -1) {
+      final c = Map<String, dynamic>.from(_conversations[idx]);
+      c['last_message'] = content;
+      c['last_message_time'] = msg['created_at'] ?? '';
+      c['last_message_type'] = msg['media_type'];
+      // Only increment unread if: not from me AND user is not in this conv
+      if (!isFromMe && convId != _activeConversationId) {
+        c['unread_count'] = ((c['unread_count'] ?? 0) as int) + 1;
       }
+      _conversations.removeAt(idx);
+      _conversations.insert(0, c);
+    } else {
+      // New conversation — reload
+      loadConversations();
     }
-    // In-memory update karo aur sort karo — har message pe API call se bachao
-    sortConversations();
     notifyListeners();
   }
 
-  void sortConversations() {
-    conversations.sort((a, b) {
-      final ao = a['is_online'] == true ? 1 : 0;
-      final bo = b['is_online'] == true ? 1 : 0;
-      if (ao != bo) return bo - ao; // Online goes first
+  void _handleMessagesSeen(Map<String, dynamic> msg) {
+    notifyListeners();
+  }
 
-      final at = a['last_message_time'] ?? a['updated_at'] ?? '';
-      final bt = b['last_message_time'] ?? b['updated_at'] ?? '';
-      return bt.compareTo(at); // Most recent second
+  void _updateConvOnlineStatus(String userId, bool isOnline, dynamic lastSeen) {
+    bool changed = false;
+    for (final c in _conversations) {
+      if (c['other_user_id']?.toString() == userId) {
+        c['is_online'] = isOnline;
+        if (!isOnline && lastSeen != null) c['last_seen'] = lastSeen;
+        changed = true;
+      }
+    }
+    if (changed) notifyListeners();
+  }
+
+  void sendWsMessage(Map<String, dynamic> data) {
+    if (_channel != null && _isConnected) {
+      try {
+        _channel!.sink.add(json.encode(data));
+      } catch (_) {}
+    }
+  }
+
+  void disconnectWs() {
+    _pingTimer?.cancel();
+    _reconnectTimer?.cancel();
+    _sub?.cancel();
+    _channel?.sink.close();
+    _isConnected = false;
+    notifyListeners();
+  }
+
+  void _scheduleReconnect() {
+    if (_disposed) return;
+    _isConnected = false;
+    notifyListeners();
+    _reconnectTimer?.cancel();
+    _reconnectTimer = Timer(const Duration(seconds: 5), () {
+      if (!_disposed) connectWs();
     });
   }
 
-  // Getters for filtered lists
-  List<Map<String, dynamic>> get filteredConversations {
-    if (searchQuery.isEmpty) return conversations;
-    return conversations
-        .where((c) => (c['other_user_name'] ?? '').toString().toLowerCase().contains(searchQuery.toLowerCase()))
-        .toList();
+  Future<void> loadConversations() async {
+    _isLoadingConversations = true;
+    notifyListeners();
+    try {
+      final r = await ApiClient.get('/chat/conversations');
+      if (r.data is List) {
+        _conversations = List<Map<String, dynamic>>.from(r.data);
+
+        // Sync online status from WS state
+        for (final c in _conversations) {
+          final uid = c['other_user_id']?.toString() ?? '';
+          c['is_online'] = _onlineUserIds.contains(uid);
+        }
+
+        // Rebuild blocked set
+        _blockedByMe = _conversations
+            .where((c) => c['blocked_by_me'] == true)
+            .map((c) => c['other_user_id']?.toString() ?? '')
+            .toSet();
+
+        _blockedByThem = _conversations
+            .where((c) => c['blocked_me'] == true)
+            .map((c) => c['other_user_id']?.toString() ?? '')
+            .toSet();
+      }
+    } catch (_) {}
+    _isLoadingConversations = false;
+    notifyListeners();
   }
 
-  List<Map<String, dynamic>> get unreadConversations {
-    return filteredConversations.where((c) => (c['unread_count'] ?? 0) > 0).toList();
+  void markConversationAsRead(String convId) {
+    final idx = _conversations.indexWhere((c) => c['id'] == convId);
+    if (idx != -1 && (_conversations[idx]['unread_count'] ?? 0) > 0) {
+      _conversations[idx] = Map<String, dynamic>.from(_conversations[idx])
+        ..['unread_count'] = 0;
+      notifyListeners();
+    }
   }
 
-  int get unreadCount => conversations.where((c) => (c['unread_count'] ?? 0) > 0).length;
+  void removeConversation(String convId) {
+    _conversations.removeWhere((c) => c['id'] == convId);
+    notifyListeners();
+  }
+
+  Future<void> blockUser(String userId) async {
+    try {
+      await ApiClient.post('/chat/block?target_user_id=$userId');
+      _blockedByMe.add(userId);
+      loadConversations();
+    } catch (_) {}
+  }
+
+  Future<void> unblockUser(String userId) async {
+    try {
+      await ApiClient.post('/chat/unblock?target_user_id=$userId');
+      _blockedByMe.remove(userId);
+      loadConversations();
+    } catch (_) {}
+  }
+
+  Future<void> fetchMissedCallsCount() async {
+    try {
+      final r = await ApiClient.get('/calls/history');
+      if (r.data is List) {
+        final calls = r.data as List;
+        _missedCallsCount = calls
+            .where((c) =>
+                c['is_missed'] == true &&
+                c['is_outgoing'] == false &&
+                c['is_seen'] == false)
+            .length;
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  void clearMissedCallsBadge() {
+    _missedCallsCount = 0;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    disconnectWs();
+    _eventController.close();
+    super.dispose();
+  }
 }

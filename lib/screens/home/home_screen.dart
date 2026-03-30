@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:percent_indicator/circular_percent_indicator.dart';
 import 'package:provider/provider.dart';
 import '../../theme/app_theme.dart';
@@ -17,33 +19,6 @@ import '../filter/filter_screen.dart';
 import '../profile/my_profile_screen.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 
-
-class CallState extends ChangeNotifier {
-  bool _isInCall = false;
-  String _calleeName = '';
-  String _callType = 'audio';
-  VoidCallback? _onEndCallback;
-
-  bool get isInCall => _isInCall;
-  String get calleeName => _calleeName;
-  String get callType => _callType;
-
-  void startCall(String name, String type, {VoidCallback? onEnd}) {
-    _isInCall = true;
-    _calleeName = name;
-    _callType = type;
-    _onEndCallback = onEnd;
-    notifyListeners();
-  }
-
-  void endCall() {
-    _onEndCallback?.call();
-    _isInCall = false;
-    _calleeName = '';
-    _onEndCallback = null;
-    notifyListeners();
-  }
-}
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -245,40 +220,7 @@ class _NavProfileIcon extends StatelessWidget {
   }
 }
 
-class ActiveCallBanner extends StatelessWidget {
-  final String calleeName, callType;
-  final VoidCallback onTap, onEnd;
-  const ActiveCallBanner({super.key, required this.calleeName, required this.callType, required this.onTap, required this.onEnd});
 
-  @override
-  Widget build(BuildContext context) {
-    return Material(color: Colors.transparent,
-        child: GestureDetector(onTap: onTap,
-            child: Container(width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                decoration: BoxDecoration(color: const Color(0xFF1B7A3E),
-                    boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.2), blurRadius: 6, offset: const Offset(0, 2))]),
-                child: Row(children: [
-                  Container(width: 32, height: 32,
-                      decoration: BoxDecoration(color: Colors.white.withOpacity(0.15), shape: BoxShape.circle),
-                      child: Icon(callType == 'video' ? Icons.videocam_rounded : Icons.call_rounded, color: Colors.white, size: 16)),
-                  const SizedBox(width: 10),
-                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                    Text(calleeName, style: const TextStyle(fontFamily: 'Inter', fontSize: 13, fontWeight: FontWeight.w600, color: Colors.white, decoration: TextDecoration.none)),
-                    Text(callType == 'video' ? 'Video call in progress' : 'Audio call in progress',
-                        style: TextStyle(fontFamily: 'Inter', fontSize: 11, color: Colors.white.withOpacity(0.8), decoration: TextDecoration.none)),
-                  ])),
-                  Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                      decoration: BoxDecoration(color: Colors.white.withOpacity(0.2), borderRadius: BorderRadius.circular(20)),
-                      child: const Text('Return', style: TextStyle(fontFamily: 'Inter', fontSize: 12, fontWeight: FontWeight.w600, color: Colors.white, decoration: TextDecoration.none))),
-                  const SizedBox(width: 8),
-                  GestureDetector(onTap: onEnd,
-                      child: Container(width: 32, height: 32,
-                          decoration: const BoxDecoration(color: Colors.red, shape: BoxShape.circle),
-                          child: const Icon(Icons.call_end_rounded, color: Colors.white, size: 15))),
-                ]))));
-  }
-}
 
 class _HomeTab extends StatefulWidget {
   final VoidCallback onGoToMatches;

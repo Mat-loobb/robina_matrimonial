@@ -2,8 +2,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 class StorageService {
   static const _storage = FlutterSecureStorage(
-    // Android: encrypted SharedPreferences
-    aOptions: AndroidOptions(encryptedSharedPreferences: true),
+    aOptions: AndroidOptions(encryptedSharedPreferences: false),
   );
 
   static const _tokenKey        = 'access_token';
@@ -24,38 +23,32 @@ class StorageService {
   }
 
   static Future<String?> getToken() async {
-    final token = await _storage.read(key: _tokenKey);
-    if (token == null || token.isEmpty) return null;
+    try {
+      // ✅ Read individual keys — faster than readAll() which reads everything
+      final token = await _storage.read(key: _tokenKey);
+      if (token == null || token.isEmpty) return null;
 
-    // Check session expiry based on rememberMe
-    final isExpired = await _isSessionExpired();
-    if (isExpired) {
-      await clearAll();
+      // Check session expiry
+      final loginTimeStr = await _storage.read(key: _loginTimeKey);
+      final sessionDaysStr = await _storage.read(key: _sessionDaysKey);
+
+      if (loginTimeStr != null) {
+        final loginTime = int.tryParse(loginTimeStr) ?? 0;
+        final sessionDays = int.tryParse(sessionDaysStr ?? '1') ?? 1;
+        final expiryMs = loginTime + (sessionDays * 24 * 60 * 60 * 1000);
+        if (DateTime.now().millisecondsSinceEpoch > expiryMs) {
+          await clearAll();
+          return null;
+        }
+      }
+      return token;
+    } catch (_) {
       return null;
     }
-    return token;
   }
 
   static Future<void> deleteToken() async {
     await _storage.delete(key: _tokenKey);
-  }
-
-  // ─── Session Expiry ───────────────────────────────────────
-  // rememberMe = true  → 30 days session
-  // rememberMe = false → 1 day session (close app = logout)
-  static Future<bool> _isSessionExpired() async {
-    try {
-      final loginTimeStr = await _storage.read(key: _loginTimeKey);
-      final sessionDaysStr = await _storage.read(key: _sessionDaysKey);
-      if (loginTimeStr == null) return false; // old sessions — let pass
-
-      final loginTime = int.tryParse(loginTimeStr) ?? 0;
-      final sessionDays = int.tryParse(sessionDaysStr ?? '1') ?? 1;
-      final expiryMs = loginTime + (sessionDays * 24 * 60 * 60 * 1000);
-      return DateTime.now().millisecondsSinceEpoch > expiryMs;
-    } catch (_) {
-      return false;
-    }
   }
 
   // ─── User ID ──────────────────────────────────────────────

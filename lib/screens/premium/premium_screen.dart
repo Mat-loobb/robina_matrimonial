@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 import '../../theme/app_theme.dart';
-import '../../utils/app_constants.dart';
 import '../../widgets/common_widgets.dart';
 import '../../services/api_client.dart';
 import '../../utils/api_constants.dart';

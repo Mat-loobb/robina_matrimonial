@@ -398,14 +398,12 @@ class _SocialButton extends StatelessWidget {
   final Widget icon;
   final VoidCallback onTap;
   final bool outlined;
-  final bool dark;
 
   const _SocialButton({
     required this.label,
     required this.icon,
     required this.onTap,
     this.outlined = false,
-    this.dark = false,
   });
 
   @override
@@ -414,7 +412,7 @@ class _SocialButton extends StatelessWidget {
       width: double.infinity,
       height: 44,
       child: Material(
-        color: dark ? AppColors.black : AppColors.white,
+        color: AppColors.white,
         borderRadius: BorderRadius.circular(10),
         child: InkWell(
           onTap: onTap,
@@ -424,8 +422,6 @@ class _SocialButton extends StatelessWidget {
               borderRadius: BorderRadius.circular(10),
               border: outlined
                   ? Border.all(color: AppColors.primary, width: 1.5)
-                  : dark
-                  ? null
                   : Border.all(color: AppColors.grey300),
             ),
             child: Row(
@@ -435,11 +431,11 @@ class _SocialButton extends StatelessWidget {
                 const SizedBox(width: 10),
                 Text(
                   label,
-                  style: TextStyle(
+                  style: const TextStyle(
                     fontFamily: 'Inter',
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: dark ? AppColors.white : AppColors.black,
+                    color: AppColors.black,
                   ),
                 ),
               ],

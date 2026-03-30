@@ -1,0 +1,158 @@
+﻿Analyzing robina_matromoniall...                                
+
+   info - Don't use 'BuildContext's across async gaps - lib\main.dart:282:20 - use_build_context_synchronously
+warning - The operand can't be 'null', so the condition is always 'true' - lib\main.dart:283:37 - unnecessary_null_comparison
+  error - The named parameter 'name' is required, but there's no corresponding argument - lib\main.dart:525:16 - missing_required_argument
+  error - The named parameter 'userId' is required, but there's no corresponding argument - lib\main.dart:525:16 - missing_required_argument
+  error - The named parameter 'calleeName' isn't defined - lib\main.dart:526:11 - undefined_named_parameter
+  error - The named parameter 'calleeId' isn't defined - lib\main.dart:527:11 - undefined_named_parameter
+  error - The named parameter 'name' is required, but there's no corresponding argument - lib\main.dart:534:16 - missing_required_argument
+  error - The named parameter 'userId' is required, but there's no corresponding argument - lib\main.dart:534:16 - missing_required_argument
+  error - The named parameter 'calleeName' isn't defined - lib\main.dart:535:11 - undefined_named_parameter
+  error - The named parameter 'calleeId' isn't defined - lib\main.dart:536:11 - undefined_named_parameter
+  error - The name 'BlockedUsersScreen' isn't a class - lib\main.dart:557:22 - creation_with_non_type
+  error - The name 'HelpSupportScreen' isn't a class - lib\main.dart:560:22 - creation_with_non_type
+   info - Don't invoke 'print' in production code - lib\providers\auth_provider.dart:47:9 - avoid_print
+   info - Don't invoke 'print' in production code - lib\providers\auth_provider.dart:49:9 - avoid_print
+   info - Don't invoke 'print' in production code - lib\providers\auth_provider.dart:52:7 - avoid_print
+   info - Don't invoke 'print' in production code - lib\providers\auth_provider.dart:158:7 - avoid_print
+   info - Don't invoke 'print' in production code - lib\providers\auth_provider.dart:162:9 - avoid_print
+   info - Don't invoke 'print' in production code - lib\providers\auth_provider.dart:177:7 - avoid_print
+   info - Don't invoke 'print' in production code - lib\providers\auth_provider.dart:178:7 - avoid_print
+   info - Don't invoke 'print' in production code - lib\providers\auth_provider.dart:217:7 - avoid_print
+   info - Don't invoke 'print' in production code - lib\providers\auth_provider.dart:219:7 - avoid_print
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\auth\forgot_password_screen.dart:105:37 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\auth\forgot_password_screen.dart:360:37 - deprecated_member_use
+   info - Statements in an if should be enclosed in a block - lib\screens\auth\forgot_password_screen.dart:528:21 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\screens\auth\forgot_password_screen.dart:530:21 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\screens\auth\forgot_password_screen.dart:542:21 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\screens\auth\forgot_password_screen.dart:544:21 - curly_braces_in_flow_control_structures
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\auth\forgot_password_screen.dart:558:39 - deprecated_member_use
+   info - The import of 'package:flutter/services.dart' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/material.dart' - lib\screens\auth\login_screen.dart:2:8 - unnecessary_import
+   info - Don't use 'BuildContext's across async gaps - lib\screens\auth\login_screen.dart:79:22 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps - lib\screens\auth\login_screen.dart:87:22 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps - lib\screens\auth\login_screen.dart:89:22 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps - lib\screens\auth\login_screen.dart:114:22 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps - lib\screens\auth\login_screen.dart:116:22 - use_build_context_synchronously
+   info - 'onPopInvoked' is deprecated and shouldn't be used. Use onPopInvokedWithResult instead. This feature was deprecated after v3.22.0-12.0.pre - lib\screens\auth\login_screen.dart:135:7 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\auth\login_screen.dart:155:45 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\auth\login_screen.dart:156:45 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\auth\login_screen.dart:172:36 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\auth\login_screen.dart:220:43 - deprecated_member_use
+warning - A value for optional parameter 'dark' isn't ever given - lib\screens\auth\login_screen.dart:408:10 - unused_element_parameter
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\auth\signup_screen.dart:197:43 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\auth\signup_screen.dart:198:43 - deprecated_member_use
+   info - Statements in an if should be enclosed in a block - lib\screens\auth\signup_screen.dart:288:33 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\screens\auth\signup_screen.dart:290:33 - curly_braces_in_flow_control_structures
+   info - Use 'const' with the constructor to improve performance - lib\screens\auth\signup_screen.dart:329:33 - prefer_const_constructors
+   info - Use 'const' with the constructor to improve performance - lib\screens\auth\signup_screen.dart:331:42 - prefer_const_constructors
+   info - Statements in an if should be enclosed in a block - lib\screens\auth\signup_screen.dart:358:41 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\screens\auth\signup_screen.dart:360:41 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\screens\auth\signup_screen.dart:420:33 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\screens\auth\signup_screen.dart:422:33 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\screens\auth\signup_screen.dart:434:33 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\screens\auth\signup_screen.dart:436:33 - curly_braces_in_flow_control_structures
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\auth\signup_screen.dart:450:51 - deprecated_member_use
+  error - The named parameter 'queryParameters' isn't defined - lib\screens\calls\call_screens.dart:192:56 - undefined_named_parameter
+  error - The named parameter 'queryParameters' isn't defined - lib\screens\calls\call_screens.dart:343:56 - undefined_named_parameter
+   info - Statements in an if should be enclosed in a block - lib\screens\filter\filter_screen.dart:70:9 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\screens\filter\filter_screen.dart:72:9 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\screens\filter\filter_screen.dart:75:9 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\screens\filter\filter_screen.dart:78:9 - curly_braces_in_flow_control_structures
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\filter\filter_screen.dart:278:34 - deprecated_member_use
+   info - 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre - lib\screens\filter\filter_screen.dart:313:31 - deprecated_member_use
+   info - 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre - lib\screens\filter\filter_screen.dart:356:31 - deprecated_member_use
+   info - Use 'const' literals as arguments to constructors of '@immutable' classes - lib\screens\filter\filter_screen.dart:463:30 - prefer_const_literals_to_create_immutables
+   info - Use 'const' literals as arguments to constructors of '@immutable' classes - lib\screens\filter\filter_screen.dart:475:30 - prefer_const_literals_to_create_immutables
+   info - Use 'const' literals as arguments to constructors of '@immutable' classes - lib\screens\filter\filter_screen.dart:487:30 - prefer_const_literals_to_create_immutables
+   info - Use 'const' literals as arguments to constructors of '@immutable' classes - lib\screens\filter\filter_screen.dart:499:30 - prefer_const_literals_to_create_immutables
+   info - Statements in an if should be enclosed in a block - lib\screens\filter\filter_screen.dart:574:7 - curly_braces_in_flow_control_structures
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\filter\filter_screen.dart:693:38 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\filter\filter_screen.dart:836:32 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\filter\filter_screen.dart:876:40 - deprecated_member_use
+   info - The import of 'package:flutter/services.dart' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/material.dart' - lib\screens\home\home_screen.dart:3:8 - unnecessary_import
+   info - Don't invoke 'print' in production code - lib\screens\home\home_screen.dart:160:7 - avoid_print
+   info - Don't invoke 'print' in production code - lib\screens\home\home_screen.dart:162:7 - avoid_print
+   info - 'WillPopScope' is deprecated and shouldn't be used. Use PopScope instead. The Android predictive back feature will not work with WillPopScope. This feature was deprecated after v3.12.0-1.0.pre - lib\screens\home\home_screen.dart:227:12 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\home\home_screen.dart:249:55 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\home\home_screen.dart:532:60 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\home\home_screen.dart:561:63 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\home\home_screen.dart:601:58 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\home\home_screen.dart:608:47 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\home\user_detail_screen.dart:128:45 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\home\user_detail_screen.dart:266:43 - deprecated_member_use
+warning - Unused import: 'package:share_plus/share_plus.dart' - lib\screens\inbox\inbox_screen.dart:6:8 - unused_import
+warning - Unused import: 'package:video_player/video_player.dart' - lib\screens\inbox\inbox_screen.dart:11:8 - unused_import
+warning - Unused import: '../home/home_screen.dart' - lib\screens\inbox\inbox_screen.dart:19:8 - unused_import
+   info - Don't use 'BuildContext's across async gaps - lib\screens\inbox\inbox_screen.dart:81:23 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps - lib\screens\inbox\inbox_screen.dart:97:37 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps - lib\screens\inbox\inbox_screen.dart:98:34 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps - lib\screens\inbox\inbox_screen.dart:99:37 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps - lib\screens\inbox\inbox_screen.dart:418:16 - use_build_context_synchronously
+   info - Statements in an if should be enclosed in a block - lib\screens\inbox\inbox_screen.dart:476:22 - curly_braces_in_flow_control_structures
+   info - Don't use 'BuildContext's across async gaps - lib\screens\inbox\inbox_screen.dart:480:9 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps - lib\screens\inbox\inbox_screen.dart:563:5 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps - lib\screens\inbox\inbox_screen.dart:570:5 - use_build_context_synchronously
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\inbox\inbox_screen.dart:687:160 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\interest\interest_requests_screen.dart:596:35 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\interest\interest_requests_screen.dart:664:34 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\matches\matches_screen.dart:431:36 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\matches\matches_screen.dart:453:40 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\matches\matches_screen.dart:503:30 - deprecated_member_use
+   info - Don't use 'BuildContext's across async gaps - lib\screens\notifications\notifications_screen.dart:55:21 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps - lib\screens\notifications\notifications_screen.dart:67:21 - use_build_context_synchronously
+   info - Statements in an if should be enclosed in a block - lib\screens\notifications\notifications_screen.dart:246:39 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\screens\notifications\notifications_screen.dart:247:28 - curly_braces_in_flow_control_structures
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\notifications\notifications_screen.dart:291:63 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\onboarding\onboarding_screen.dart:71:39 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\onboarding\onboarding_screen.dart:74:43 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\onboarding\onboarding_screen.dart:104:34 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\onboarding\onboarding_screen.dart:105:34 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\onboarding\onboarding_screen.dart:219:41 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\onboarding\onboarding_screen.dart:220:41 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\onboarding\onboarding_screen.dart:236:32 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\onboarding\splash_screen.dart:170:43 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\onboarding\splash_screen.dart:171:43 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\onboarding\splash_screen.dart:187:34 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\onboarding\splash_screen.dart:245:51 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\premium\premium_screen.dart:258:67 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\premium\premium_screen.dart:276:45 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\premium\premium_screen.dart:296:67 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\premium\premium_screen.dart:394:62 - deprecated_member_use
+   info - Statements in an if should be enclosed in a block - lib\screens\profile\my_profile_screen.dart:102:11 - curly_braces_in_flow_control_structures
+   info - Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check - lib\screens\profile\my_profile_screen.dart:245:45 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check - lib\screens\profile\my_profile_screen.dart:246:47 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check - lib\screens\profile\my_profile_screen.dart:250:33 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check - lib\screens\profile\my_profile_screen.dart:268:45 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check - lib\screens\profile\my_profile_screen.dart:318:22 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check - lib\screens\profile\my_profile_screen.dart:337:24 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check - lib\screens\profile\my_profile_screen.dart:341:13 - use_build_context_synchronously
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\profile\my_profile_screen.dart:387:22 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\profile\my_profile_screen.dart:668:42 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\profile\my_profile_screen.dart:793:36 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\profile\my_profile_screen.dart:1097:41 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\profile\profile_views_screen.dart:138:47 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\profile\profile_views_screen.dart:292:55 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\profile_setup\profile_setup_screen.dart:288:64 - deprecated_member_use
+   info - Use 'const' with the constructor to improve performance - lib\screens\profile_setup\profile_setup_screen.dart:323:7 - prefer_const_constructors
+   info - Use 'const' with the constructor to improve performance - lib\screens\profile_setup\profile_setup_screen.dart:370:7 - prefer_const_constructors
+   info - Use 'const' with the constructor to improve performance - lib\screens\profile_setup\profile_setup_screen.dart:473:7 - prefer_const_constructors
+   info - 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre - lib\screens\profile_setup\profile_setup_screen.dart:477:11 - deprecated_member_use
+   info - 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre - lib\screens\profile_setup\profile_setup_screen.dart:484:11 - deprecated_member_use
+   info - Use 'const' literals as arguments to constructors of '@immutable' classes - lib\screens\profile_setup\profile_setup_screen.dart:493:95 - prefer_const_literals_to_create_immutables
+   info - Use 'const' literals as arguments to constructors of '@immutable' classes - lib\screens\profile_setup\profile_setup_screen.dart:495:85 - prefer_const_literals_to_create_immutables
+   info - Use 'const' literals as arguments to constructors of '@immutable' classes - lib\screens\profile_setup\profile_setup_screen.dart:497:98 - prefer_const_literals_to_create_immutables
+   info - Use 'const' literals as arguments to constructors of '@immutable' classes - lib\screens\profile_setup\profile_setup_screen.dart:499:96 - prefer_const_literals_to_create_immutables
+   info - Don't use 'BuildContext's across async gaps - lib\screens\profile_setup\profile_setup_screen.dart:535:23 - use_build_context_synchronously
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\settings\settings_screen.dart:163:61 - deprecated_member_use
+   info - Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check - lib\screens\settings\settings_screen.dart:232:45 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check - lib\screens\settings\settings_screen.dart:235:47 - use_build_context_synchronously
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\settings\settings_screen.dart:367:51 - deprecated_member_use
+   info - 'activeColor' is deprecated and shouldn't be used. Use activeThumbColor or activeTrackColor instead. This feature was deprecated after v3.31.0-2.0.pre - lib\screens\settings\settings_screen.dart:461:17 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\settings\settings_screen.dart:526:63 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\settings\settings_screen.dart:564:64 - deprecated_member_use
+   info - Use 'const' with the constructor to improve performance - lib\screens\settings\settings_screen.dart:589:12 - prefer_const_constructors
+   info - Statements in an if should be enclosed in a block - lib\screens\settings\settings_screen.dart:664:31 - curly_braces_in_flow_control_structures
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\settings\settings_screen.dart:690:90 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\screens\settings\settings_screen.dart:753:53 - deprecated_member_use
+
