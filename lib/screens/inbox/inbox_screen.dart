@@ -28,12 +28,10 @@ class _InboxScreenState extends State<InboxScreen> with SingleTickerProviderStat
         if (mounted) context.read<ChatProvider>().clearMissedCallsBadge();
       }
     });
-
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        final cp = context.read<ChatProvider>();
-        cp.loadConversations();
-        cp.fetchMissedCallsCount();
+        context.read<ChatProvider>().loadConversations();
+        context.read<ChatProvider>().fetchMissedCallsCount();
       }
     });
   }
@@ -47,7 +45,6 @@ class _InboxScreenState extends State<InboxScreen> with SingleTickerProviderStat
 
   void _openChat(Map<String, dynamic> conv, ChatProvider cp) {
     cp.markConversationAsRead(conv['id'] ?? '');
-
     Navigator.of(context).pushNamed(AppRoutes.chat, arguments: {
       'name': conv['other_user_name'] ?? 'User',
       'userId': conv['other_user_id'] ?? '',
@@ -56,7 +53,7 @@ class _InboxScreenState extends State<InboxScreen> with SingleTickerProviderStat
       'isOnline': conv['is_online'] == true,
       'lastSeen': conv['last_seen'] ?? '',
     }).then((_) {
-      if (mounted) context.read<ChatProvider>().loadConversations();
+      if (mounted) cp.loadConversations();
     });
   }
 
@@ -67,79 +64,77 @@ class _InboxScreenState extends State<InboxScreen> with SingleTickerProviderStat
         confirmText: 'Delete',
         isDanger: true);
     if (ok != true) return;
-
     try {
       await ApiClient.delete('/chat/conversations/$id');
       if (mounted) {
         cp.removeConversation(id);
-        showAppSnackBar(context, 'Chat deleted successfully');
+        showAppSnackBar(context, 'Chat deleted');
       }
     } catch (_) {
-      if (mounted) showAppSnackBar(context, 'Failed to delete chat', isError: true);
+      if (mounted) showAppSnackBar(context, 'Failed to delete', isError: true);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Consumer<ChatProvider>(builder: (context, cp, child) {
-      final filtered = cp.filteredConversations;
-      final unread = cp.unreadConversations;
-
+    return Consumer<ChatProvider>(builder: (context, cp, _) {
       return Scaffold(
-        backgroundColor: AppColors.white,
+        backgroundColor: Colors.white,
         appBar: AppBar(
           backgroundColor: AppColors.primary,
           automaticallyImplyLeading: false,
-          elevation: 0,
+          elevation: 1,
+          titleSpacing: 16,
           title: _isSearching
               ? TextField(
-                  controller: _searchController,
-                  onChanged: (v) => cp.searchQuery = v,
-                  style: const TextStyle(color: Colors.white),
-                  autofocus: true,
-                  decoration: const InputDecoration(
-                    hintText: 'Search chats...',
-                    hintStyle: TextStyle(color: Colors.white70),
-                    border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
-                  ),
-                )
+            controller: _searchController,
+            onChanged: (v) => cp.searchQuery = v,
+            style: const TextStyle(color: Colors.white, fontSize: 16),
+            autofocus: true,
+            decoration: const InputDecoration(
+              hintText: 'Search chats...',
+              hintStyle: TextStyle(color: Colors.white60),
+              border: InputBorder.none,
+            ),
+          )
               : const Text('Inbox',
-                  style: TextStyle(fontFamily: 'Inter', fontSize: 22, fontWeight: FontWeight.bold, color: AppColors.white)),
+              style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white)),
           actions: [
             IconButton(
-                icon: Icon(_isSearching ? Icons.close : Icons.search_rounded, color: AppColors.white),
-                onPressed: () {
-                  setState(() {
-                    _isSearching = !_isSearching;
-                    if (!_isSearching) {
-                      _searchController.clear();
-                      cp.searchQuery = '';
-                    }
-                  });
-                }),
+              icon: Icon(_isSearching ? Icons.close : Icons.search,
+                  color: Colors.white, size: 24),
+              onPressed: () {
+                setState(() {
+                  _isSearching = !_isSearching;
+                  if (!_isSearching) {
+                    _searchController.clear();
+                    cp.searchQuery = '';
+                  }
+                });
+              },
+            ),
             PopupMenuButton<int>(
-              icon: const Icon(Icons.more_vert_rounded, color: AppColors.white),
+              icon: const Icon(Icons.more_vert, color: Colors.white, size: 24),
               onSelected: (val) {
                 if (val == 1) Navigator.of(context).pushNamed(AppRoutes.blockedUsers);
-                if (val == 2) Navigator.of(context).pushNamed(AppRoutes.privacyPolicy);
-                if (val == 3) Navigator.of(context).pushNamed(AppRoutes.settings);
+                if (val == 2) Navigator.of(context).pushNamed(AppRoutes.settings);
               },
-              itemBuilder: (context) => [
-                const PopupMenuItem(value: 1, child: Text('Blocked Users')),
-                const PopupMenuItem(value: 2, child: Text('Privacy Policy')),
-                const PopupMenuItem(value: 3, child: Text('Settings')),
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 1, child: Text('Blocked Users')),
+                PopupMenuItem(value: 2, child: Text('Settings')),
               ],
             ),
           ],
           bottom: TabBar(
             controller: _tabController,
-            indicatorColor: AppColors.white,
+            indicatorColor: Colors.white,
             indicatorWeight: 3,
-            labelColor: AppColors.white,
-            unselectedLabelColor: Colors.white70,
-            labelStyle: const TextStyle(fontFamily: 'Inter', fontSize: 13, fontWeight: FontWeight.bold),
+            labelColor: Colors.white,
+            unselectedLabelColor: Colors.white60,
+            labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
             tabs: [
               const Tab(text: 'All Chats'),
               Tab(
@@ -147,10 +142,7 @@ class _InboxScreenState extends State<InboxScreen> with SingleTickerProviderStat
                   const Text('Unread'),
                   if (cp.unreadCount > 0) ...[
                     const SizedBox(width: 4),
-                    Container(
-                        padding: const EdgeInsets.all(4),
-                        decoration: const BoxDecoration(color: Colors.orange, shape: BoxShape.circle),
-                        child: Text('${cp.unreadCount}', style: const TextStyle(fontSize: 10, color: Colors.white))),
+                    _Badge(cp.unreadCount, Colors.orange),
                   ]
                 ]),
               ),
@@ -159,10 +151,7 @@ class _InboxScreenState extends State<InboxScreen> with SingleTickerProviderStat
                   const Text('Calls'),
                   if (cp.missedCallsCount > 0) ...[
                     const SizedBox(width: 4),
-                    Container(
-                        padding: const EdgeInsets.all(4),
-                        decoration: const BoxDecoration(color: Colors.redAccent, shape: BoxShape.circle),
-                        child: Text('${cp.missedCallsCount}', style: const TextStyle(fontSize: 10, color: Colors.white))),
+                    _Badge(cp.missedCallsCount, Colors.redAccent),
                   ]
                 ]),
               ),
@@ -172,18 +161,19 @@ class _InboxScreenState extends State<InboxScreen> with SingleTickerProviderStat
         body: cp.isLoadingConversations
             ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
             : TabBarView(
-                controller: _tabController,
-                children: [
-                  _buildList(filtered, cp, showOnline: true),
-                  _buildList(unread, cp, showOnline: false),
-                  const _CallsHistoryTab(),
-                ],
-              ),
+          controller: _tabController,
+          children: [
+            _buildChatList(cp.filteredConversations, cp, showOnline: true),
+            _buildChatList(cp.unreadConversations, cp, showOnline: false),
+            const _CallsTab(),
+          ],
+        ),
       );
     });
   }
 
-  Widget _buildList(List<Map<String, dynamic>> convs, ChatProvider cp, {required bool showOnline}) {
+  Widget _buildChatList(List<Map<String, dynamic>> convs, ChatProvider cp,
+      {required bool showOnline}) {
     final onlines = showOnline
         ? cp.conversations.where((c) => c['is_online'] == true).toList()
         : <Map<String, dynamic>>[];
@@ -193,11 +183,12 @@ class _InboxScreenState extends State<InboxScreen> with SingleTickerProviderStat
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.chat_bubble_outline, size: 60, color: Colors.grey[300]),
-            const SizedBox(height: 16),
-            Text('No conversations yet', style: TextStyle(color: Colors.grey[500], fontSize: 16)),
+            Icon(Icons.chat_bubble_outline, size: 64, color: Colors.grey[300]),
+            const SizedBox(height: 12),
+            Text('No conversations yet',
+                style: TextStyle(color: Colors.grey[500], fontSize: 15)),
           ],
-        )
+        ),
       );
     }
 
@@ -208,61 +199,7 @@ class _InboxScreenState extends State<InboxScreen> with SingleTickerProviderStat
         itemCount: convs.length + (onlines.isNotEmpty ? 1 : 0),
         itemBuilder: (_, i) {
           if (onlines.isNotEmpty && i == 0) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(left: 16, top: 12, bottom: 4),
-                  child: Text('Online Users', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.grey[600])),
-                ),
-                SizedBox(
-                  height: 90,
-                  child: ListView.builder(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    itemCount: onlines.length,
-                    itemBuilder: (_, j) {
-                      final c = onlines[j];
-                      return GestureDetector(
-                        onTap: () => _openChat(c, cp),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Stack(
-                                children: [
-                                  CircleAvatar(
-                                      radius: 28,
-                                      backgroundImage: c['other_user_photo'] != null && c['other_user_photo'] != ''
-                                          ? NetworkImage(c['other_user_photo'])
-                                          : null,
-                                      backgroundColor: AppColors.primaryLight,
-                                      child: (c['other_user_photo'] == null || c['other_user_photo'] == '') ? const Icon(Icons.person, color: AppColors.primary, size: 28) : null),
-                                  Positioned(
-                                      bottom: 0,
-                                      right: 0,
-                                      child: Container(
-                                          width: 14,
-                                          height: 14,
-                                          decoration: BoxDecoration(
-                                              color: Colors.greenAccent,
-                                              shape: BoxShape.circle,
-                                              border: Border.all(color: Colors.white, width: 2)))),
-                                ],
-                              ),
-                              const SizedBox(height: 6),
-                              Text(c['other_user_name']?.split(' ')[0] ?? '', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500)),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-                Divider(color: Colors.grey[200], thickness: 1, height: 1),
-              ],
-            );
+            return _OnlineStrip(onlines: onlines, onTap: (c) => _openChat(c, cp));
           }
           final conv = convs[onlines.isNotEmpty ? i - 1 : i];
           return _ChatTile(
@@ -276,22 +213,112 @@ class _InboxScreenState extends State<InboxScreen> with SingleTickerProviderStat
   }
 }
 
+// ── Online strip ────────────────────────────────────────────
+class _OnlineStrip extends StatelessWidget {
+  final List<Map<String, dynamic>> onlines;
+  final void Function(Map<String, dynamic>) onTap;
+  const _OnlineStrip({required this.onlines, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 16, top: 10, bottom: 4),
+          child: Text('Online Now',
+              style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.grey[600],
+                  letterSpacing: 0.5)),
+        ),
+        SizedBox(
+          height: 88,
+          child: ListView.builder(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            itemCount: onlines.length,
+            itemBuilder: (_, j) {
+              final c = onlines[j];
+              final photo = c['other_user_photo'] ?? '';
+              return GestureDetector(
+                onTap: () => onTap(c),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Stack(
+                        children: [
+                          CircleAvatar(
+                            radius: 26,
+                            backgroundImage: photo.isNotEmpty
+                                ? NetworkImage(photo.startsWith('http')
+                                ? photo
+                                : '${AppConstants.baseUrl}/$photo')
+                                : null,
+                            backgroundColor: AppColors.primaryLight,
+                            child: photo.isEmpty
+                                ? const Icon(Icons.person,
+                                color: AppColors.primary, size: 26)
+                                : null,
+                          ),
+                          Positioned(
+                            bottom: 0,
+                            right: 0,
+                            child: Container(
+                              width: 12,
+                              height: 12,
+                              decoration: BoxDecoration(
+                                  color: Colors.green,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                      color: Colors.white, width: 2)),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 5),
+                      Text(
+                        (c['other_user_name'] ?? 'User').toString().split(' ')[0],
+                        style: const TextStyle(fontSize: 11),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        Divider(height: 1, color: Colors.grey[200]),
+      ],
+    );
+  }
+}
+
+// ── Chat Tile ───────────────────────────────────────────────
 class _ChatTile extends StatelessWidget {
   final Map<String, dynamic> conversation;
   final VoidCallback onTap, onDelete;
-  
-  const _ChatTile({required this.conversation, required this.onTap, required this.onDelete});
+  const _ChatTile(
+      {required this.conversation, required this.onTap, required this.onDelete});
 
-  String _fmtTime(String? s) {
+  String _fmt(String? s) {
     if (s == null || s.isEmpty) return '';
     try {
-      var dt = DateTime.parse(s).toLocal();
+      final dt = DateTime.parse(s).toLocal();
       final now = DateTime.now();
-      final d = now.difference(dt);
-      if (d.inDays == 0 && now.day == dt.day) {
-        return '${dt.hour > 12 ? dt.hour - 12 : (dt.hour == 0 ? 12 : dt.hour)}:${dt.minute.toString().padLeft(2, '0')} ${dt.hour < 12 ? 'AM' : 'PM'}';
+      final diff = now.difference(dt);
+      if (diff.inDays == 0 && now.day == dt.day) {
+        final h = dt.hour > 12 ? dt.hour - 12 : (dt.hour == 0 ? 12 : dt.hour);
+        final m = dt.minute.toString().padLeft(2, '0');
+        final ap = dt.hour < 12 ? 'AM' : 'PM';
+        return '$h:$m $ap';
       }
-      if (d.inDays < 2) return 'Yesterday';
+      if (diff.inDays < 2) return 'Yesterday';
       return '${dt.day}/${dt.month}/${dt.year}';
     } catch (_) {
       return '';
@@ -302,7 +329,8 @@ class _ChatTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = conversation;
     final unread = (c['unread_count'] as int?) ?? 0;
-    
+    final photo = c['other_user_photo'] ?? '';
+
     String subtitle = c['last_message'] ?? '';
     if (c['last_message_type'] == 'image') subtitle = '📷 Photo';
     if (c['last_message_type'] == 'video') subtitle = '🎥 Video';
@@ -320,52 +348,87 @@ class _ChatTile extends StatelessWidget {
       confirmDismiss: (_) async {
         final ok = await ConfirmDialog.show(context,
             title: 'Delete Chat',
-            message: 'Are you sure you want to delete this chat?',
+            message: 'Delete this conversation?',
             confirmText: 'Delete',
             isDanger: true);
-        if (ok == true) {
-          onDelete();
-        }
+        if (ok == true) onDelete();
         return false;
       },
       child: ListTile(
         onTap: onTap,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        contentPadding:
+        const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
         leading: Stack(
           children: [
             CircleAvatar(
-                radius: 26,
-                backgroundImage: c['other_user_photo'] != null && c['other_user_photo'] != '' ? NetworkImage(c['other_user_photo']) : null,
-                backgroundColor: AppColors.primaryLight,
-                child: (c['other_user_photo'] == null || c['other_user_photo'] == '') ? const Icon(Icons.person, color: AppColors.primary, size: 26) : null),
+              radius: 26,
+              backgroundImage: photo.isNotEmpty
+                  ? NetworkImage(photo.startsWith('http')
+                  ? photo
+                  : '${AppConstants.baseUrl}/$photo')
+                  : null,
+              backgroundColor: AppColors.primaryLight,
+              child: photo.isEmpty
+                  ? const Icon(Icons.person,
+                  color: AppColors.primary, size: 26)
+                  : null,
+            ),
             if (c['is_online'] == true)
               Positioned(
-                  bottom: 0,
-                  right: 0,
-                  child: Container(
-                      width: 14,
-                      height: 14,
-                      decoration: BoxDecoration(
-                          color: Colors.greenAccent, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)))),
+                bottom: 0,
+                right: 0,
+                child: Container(
+                  width: 12,
+                  height: 12,
+                  decoration: BoxDecoration(
+                      color: Colors.green,
+                      shape: BoxShape.circle,
+                      border:
+                      Border.all(color: Colors.white, width: 2)),
+                ),
+              ),
           ],
         ),
-        title: Text(c['other_user_name'] ?? 'User', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+        title: Text(
+          c['other_user_name'] ?? 'User',
+          style: TextStyle(
+              fontWeight:
+              unread > 0 ? FontWeight.bold : FontWeight.w600,
+              fontSize: 15,
+              color: Colors.black87),
+        ),
         subtitle: Padding(
-          padding: const EdgeInsets.only(top: 4.0),
-          child: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: unread > 0 ? Colors.black87 : Colors.black54, fontWeight: unread > 0 ? FontWeight.w600 : FontWeight.normal)),
+          padding: const EdgeInsets.only(top: 3),
+          child: Text(
+            subtitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 13,
+              color: unread > 0 ? Colors.black87 : Colors.grey[600],
+              fontWeight:
+              unread > 0 ? FontWeight.w600 : FontWeight.normal,
+            ),
+          ),
         ),
         trailing: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            Text(_fmtTime(c['last_message_time'] ?? c['updated_at']),
-                style: TextStyle(fontSize: 12, color: unread > 0 ? AppColors.primary : Colors.grey[600], fontWeight: unread > 0 ? FontWeight.bold : FontWeight.normal)),
+            Text(
+              _fmt(c['last_message_time'] ?? c['updated_at']),
+              style: TextStyle(
+                  fontSize: 11,
+                  color: unread > 0
+                      ? AppColors.primary
+                      : Colors.grey[500],
+                  fontWeight: unread > 0
+                      ? FontWeight.bold
+                      : FontWeight.normal),
+            ),
             if (unread > 0) ...[
-              const SizedBox(height: 6),
-              Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: const BoxDecoration(color: AppColors.primary, shape: BoxShape.circle),
-                  child: Text('$unread', style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold))),
+              const SizedBox(height: 4),
+              _Badge(unread, AppColors.primary),
             ]
           ],
         ),
@@ -374,13 +437,32 @@ class _ChatTile extends StatelessWidget {
   }
 }
 
-class _CallsHistoryTab extends StatefulWidget {
-  const _CallsHistoryTab();
+// ── Badge ───────────────────────────────────────────────────
+class _Badge extends StatelessWidget {
+  final int count;
+  final Color color;
+  const _Badge(this.count, this.color);
+
   @override
-  State<_CallsHistoryTab> createState() => _CallsHistoryTabState();
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+      decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(10)),
+      child: Text('$count',
+          style: const TextStyle(
+              color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)),
+    );
+  }
 }
 
-class _CallsHistoryTabState extends State<_CallsHistoryTab> {
+// ── Calls Tab ───────────────────────────────────────────────
+class _CallsTab extends StatefulWidget {
+  const _CallsTab();
+  @override
+  State<_CallsTab> createState() => _CallsTabState();
+}
+
+class _CallsTabState extends State<_CallsTab> {
   List<Map<String, dynamic>> _calls = [];
   bool _isLoading = true;
 
@@ -395,48 +477,43 @@ class _CallsHistoryTabState extends State<_CallsHistoryTab> {
     try {
       final r = await ApiClient.get('/calls/history');
       if (!mounted) return;
-      final calls = List<Map<String, dynamic>>.from(r.data ?? []);
       setState(() {
-        _calls = calls;
+        _calls = List<Map<String, dynamic>>.from(r.data ?? []);
         _isLoading = false;
       });
-      try {
-        await ApiClient.post('/calls/mark-seen');
-      } catch (_) {}
+      try { await ApiClient.post('/calls/mark-seen'); } catch (_) {}
     } catch (_) {
       if (mounted) setState(() => _isLoading = false);
     }
   }
 
-  String _fmtTime(String? s) {
+  String _fmt(String? s) {
     if (s == null || s.isEmpty) return '';
     try {
-      var dt = DateTime.parse(s).toLocal();
+      final dt = DateTime.parse(s).toLocal();
       final now = DateTime.now();
-      if (now.difference(dt).inDays == 0 && now.day == dt.day) {
-        return '${dt.hour > 12 ? dt.hour - 12 : (dt.hour == 0 ? 12 : dt.hour)}:${dt.minute.toString().padLeft(2, '0')} ${dt.hour < 12 ? 'AM' : 'PM'}';
-      }
-      if (now.difference(dt).inDays < 2) return 'Yesterday, ${dt.hour > 12 ? dt.hour - 12 : (dt.hour == 0 ? 12 : dt.hour)}:${dt.minute.toString().padLeft(2, '0')} ${dt.hour < 12 ? 'AM' : 'PM'}';
+      final diff = now.difference(dt);
+      final h = dt.hour > 12 ? dt.hour - 12 : (dt.hour == 0 ? 12 : dt.hour);
+      final m = dt.minute.toString().padLeft(2, '0');
+      final ap = dt.hour < 12 ? 'AM' : 'PM';
+      if (diff.inDays == 0 && now.day == dt.day) return '$h:$m $ap';
+      if (diff.inDays < 2) return 'Yesterday $h:$m $ap';
       return '${dt.day}/${dt.month}/${dt.year}';
-    } catch (_) {
-      return '';
-    }
+    } catch (_) { return ''; }
   }
 
   @override
   Widget build(BuildContext context) {
     if (_isLoading) return const Center(child: CircularProgressIndicator(color: AppColors.primary));
-    if (_calls.isEmpty) return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.call_outlined, size: 60, color: Colors.grey[300]),
-          const SizedBox(height: 16),
-          Text('No call history', style: TextStyle(color: Colors.grey[500], fontSize: 16)),
-        ]
-      )
-    );
-
+    if (_calls.isEmpty) {
+      return Center(
+        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Icon(Icons.call_outlined, size: 64, color: Colors.grey[300]),
+          const SizedBox(height: 12),
+          Text('No call history', style: TextStyle(color: Colors.grey[500], fontSize: 15)),
+        ]),
+      );
+    }
     return RefreshIndicator(
       color: AppColors.primary,
       onRefresh: _load,
@@ -446,6 +523,7 @@ class _CallsHistoryTabState extends State<_CallsHistoryTab> {
           final c = _calls[i];
           final isOut = c['is_outgoing'] == true;
           final isMissed = c['is_missed'] == true;
+          final photo = c['other_user_photo'] ?? '';
 
           return Dismissible(
             key: ValueKey(c['id']),
@@ -458,7 +536,10 @@ class _CallsHistoryTabState extends State<_CallsHistoryTab> {
             ),
             confirmDismiss: (_) async {
               final ok = await ConfirmDialog.show(context,
-                  title: 'Delete Call Record', message: 'Delete this record from history?', confirmText: 'Delete', isDanger: true);
+                  title: 'Delete Record',
+                  message: 'Delete this call record?',
+                  confirmText: 'Delete',
+                  isDanger: true);
               if (ok == true) {
                 try {
                   await ApiClient.delete('/calls/${c['id']}');
@@ -468,29 +549,54 @@ class _CallsHistoryTabState extends State<_CallsHistoryTab> {
               return false;
             },
             child: ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
               leading: CircleAvatar(
-                  radius: 26,
-                  backgroundImage: c['other_user_photo'] != null && c['other_user_photo'] != '' ? NetworkImage(c['other_user_photo']) : null,
-                  backgroundColor: AppColors.primaryLight,
-                  child: (c['other_user_photo'] == null || c['other_user_photo'] == '') ? const Icon(Icons.person, color: AppColors.primary, size: 26) : null),
-              title: Text(c['other_user_name'] ?? 'User',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: isMissed ? Colors.red : Colors.black87)),
+                radius: 24,
+                backgroundImage: photo.isNotEmpty ? NetworkImage(photo) : null,
+                backgroundColor: AppColors.primaryLight,
+                child: photo.isEmpty
+                    ? const Icon(Icons.person, color: AppColors.primary, size: 24)
+                    : null,
+              ),
+              title: Text(
+                c['other_user_name'] ?? 'User',
+                style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 15,
+                    color: isMissed ? Colors.red : Colors.black87),
+              ),
               subtitle: Padding(
-                padding: const EdgeInsets.only(top: 4.0),
-                child: Row(
-                  children: [
-                    Icon(isOut ? Icons.call_made : (isMissed ? Icons.call_missed : Icons.call_received),
-                        size: 16, color: isMissed ? Colors.red : (isOut ? AppColors.primary : Colors.green)),
-                    const SizedBox(width: 6),
-                    Text(_fmtTime(c['created_at']), style: const TextStyle(fontSize: 13, color: Colors.black54)),
-                  ],
-                ),
+                padding: const EdgeInsets.only(top: 3),
+                child: Row(children: [
+                  Icon(
+                    isOut
+                        ? Icons.call_made
+                        : (isMissed ? Icons.call_missed : Icons.call_received),
+                    size: 14,
+                    color: isMissed
+                        ? Colors.red
+                        : (isOut ? AppColors.primary : Colors.green),
+                  ),
+                  const SizedBox(width: 4),
+                  Text(_fmt(c['created_at']),
+                      style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                ]),
               ),
               trailing: IconButton(
-                icon: Icon(c['call_type'] == 'video' ? Icons.videocam : Icons.call, color: AppColors.primary, size: 28),
-                onPressed: () => Navigator.pushNamed(context, c['call_type'] == 'video' ? AppRoutes.videoCall : AppRoutes.audioCall,
-                    arguments: {'name': c['other_user_name'], 'userId': c['other_user_id']}),
+                icon: Icon(
+                    c['call_type'] == 'video' ? Icons.videocam : Icons.call,
+                    color: AppColors.primary,
+                    size: 26),
+                onPressed: () => Navigator.pushNamed(
+                  context,
+                  c['call_type'] == 'video'
+                      ? AppRoutes.videoCall
+                      : AppRoutes.audioCall,
+                  arguments: {
+                    'name': c['other_user_name'],
+                    'userId': c['other_user_id'],
+                  },
+                ),
               ),
             ),
           );

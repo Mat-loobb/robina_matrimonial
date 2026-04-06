@@ -26,7 +26,7 @@ class ChatProvider extends ChangeNotifier {
   Set<String> _blockedByThem = {};
 
   final StreamController<Map<String, dynamic>> _eventController =
-      StreamController<Map<String, dynamic>>.broadcast();
+  StreamController<Map<String, dynamic>>.broadcast();
 
   bool get isConnected => _isConnected;
   bool get isLoadingConversations => _isLoadingConversations;
@@ -43,8 +43,7 @@ class ChatProvider extends ChangeNotifier {
     final q = _searchQuery.toLowerCase();
     if (q.isEmpty) return conversations;
     return _conversations
-        .where((c) =>
-            (c['other_user_name'] ?? '').toString().toLowerCase().contains(q))
+        .where((c) => (c['other_user_name'] ?? '').toString().toLowerCase().contains(q))
         .toList();
   }
 
@@ -55,7 +54,6 @@ class ChatProvider extends ChangeNotifier {
       _conversations.fold(0, (sum, c) => sum + ((c['unread_count'] ?? 0) as int));
 
   String get searchQuery => _searchQuery;
-
   set searchQuery(String v) {
     _searchQuery = v;
     notifyListeners();
@@ -63,7 +61,6 @@ class ChatProvider extends ChangeNotifier {
 
   void setActiveConversation(String id) {
     _activeConversationId = id;
-    // Mark as read locally
     final idx = _conversations.indexWhere((c) => c['id'] == id);
     if (idx != -1 && (_conversations[idx]['unread_count'] ?? 0) > 0) {
       _conversations[idx] = Map<String, dynamic>.from(_conversations[idx])
@@ -72,12 +69,9 @@ class ChatProvider extends ChangeNotifier {
     }
   }
 
-  void clearActiveConversation() {
-    _activeConversationId = '';
-  }
+  void clearActiveConversation() => _activeConversationId = '';
 
   bool isUserOnline(String userId) => _onlineUserIds.contains(userId);
-
   bool isBlockedByMe(String userId) => _blockedByMe.contains(userId);
   bool isBlockedByThem(String userId) => _blockedByThem.contains(userId);
 
@@ -94,8 +88,7 @@ class ChatProvider extends ChangeNotifier {
         .replaceFirst('http://', 'ws://');
 
     try {
-      _channel =
-          WebSocketChannel.connect(Uri.parse('$wsUrl/chat/ws?token=$token'));
+      _channel = WebSocketChannel.connect(Uri.parse('$wsUrl/chat/ws?token=$token'));
       _sub = _channel!.stream.listen(
         _onData,
         onError: (_) => _scheduleReconnect(),
@@ -118,16 +111,12 @@ class ChatProvider extends ChangeNotifier {
     try {
       final msg = json.decode(raw.toString()) as Map<String, dynamic>;
       final type = msg['type'] as String? ?? '';
-
       if (type == 'pong') return;
-
-      // Emit to all listeners (chat screen, call screen, etc.)
       if (!_disposed) _eventController.add(msg);
-
       if (type == 'new_message') {
         _handleNewMessage(msg);
       } else if (type == 'messages_seen') {
-        _handleMessagesSeen(msg);
+        notifyListeners();
       } else if (type == 'user_online') {
         final uid = msg['user_id']?.toString() ?? '';
         if (uid.isNotEmpty) {
@@ -140,10 +129,7 @@ class ChatProvider extends ChangeNotifier {
           _onlineUserIds.remove(uid);
           _updateConvOnlineStatus(uid, false, msg['last_seen']);
         }
-      } else if (type == 'user_blocked') {
-        // Someone blocked me — reload conversations
-        loadConversations();
-      } else if (type == 'user_unblocked') {
+      } else if (type == 'user_blocked' || type == 'user_unblocked') {
         loadConversations();
       }
     } catch (_) {}
@@ -153,29 +139,20 @@ class ChatProvider extends ChangeNotifier {
     final convId = msg['conversation_id']?.toString() ?? '';
     final senderId = msg['sender_id']?.toString() ?? '';
     final isFromMe = senderId == _myUserId;
-
     final idx = _conversations.indexWhere((c) => c['id'] == convId);
-    final content = msg['content'] ?? '';
-
     if (idx != -1) {
       final c = Map<String, dynamic>.from(_conversations[idx]);
-      c['last_message'] = content;
+      c['last_message'] = msg['content'] ?? '';
       c['last_message_time'] = msg['created_at'] ?? '';
       c['last_message_type'] = msg['media_type'];
-      // Only increment unread if: not from me AND user is not in this conv
       if (!isFromMe && convId != _activeConversationId) {
         c['unread_count'] = ((c['unread_count'] ?? 0) as int) + 1;
       }
       _conversations.removeAt(idx);
       _conversations.insert(0, c);
     } else {
-      // New conversation — reload
       loadConversations();
     }
-    notifyListeners();
-  }
-
-  void _handleMessagesSeen(Map<String, dynamic> msg) {
     notifyListeners();
   }
 
@@ -225,25 +202,22 @@ class ChatProvider extends ChangeNotifier {
       final r = await ApiClient.get('/chat/conversations');
       if (r.data is List) {
         _conversations = List<Map<String, dynamic>>.from(r.data);
-
-        // Sync online status from WS state
         for (final c in _conversations) {
           final uid = c['other_user_id']?.toString() ?? '';
           c['is_online'] = _onlineUserIds.contains(uid);
         }
-
-        // Rebuild blocked set
         _blockedByMe = _conversations
             .where((c) => c['blocked_by_me'] == true)
             .map((c) => c['other_user_id']?.toString() ?? '')
             .toSet();
-
         _blockedByThem = _conversations
-            .where((c) => c['blocked_me'] == true)
+            .where((c) => c['blocked_by_them'] == true)
             .map((c) => c['other_user_id']?.toString() ?? '')
             .toSet();
       }
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('Error loading conversations: $e');
+    }
     _isLoadingConversations = false;
     notifyListeners();
   }
@@ -285,9 +259,9 @@ class ChatProvider extends ChangeNotifier {
         final calls = r.data as List;
         _missedCallsCount = calls
             .where((c) =>
-                c['is_missed'] == true &&
-                c['is_outgoing'] == false &&
-                c['is_seen'] == false)
+        c['is_missed'] == true &&
+            c['is_outgoing'] == false &&
+            c['is_seen'] == false)
             .length;
         notifyListeners();
       }

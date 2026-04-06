@@ -8,6 +8,7 @@
     <uses-permission android:name="android.permission.VIBRATE"/>
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-permission android:name="android.permission.BLUETOOTH"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>
@@ -27,15 +28,12 @@
         android:name="${applicationName}"
         android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/ic_launcher">
-        <!-- Fix Android Impeller backend crash -->
         <meta-data
-          android:name="io.flutter.embedding.android.EnableImpeller"
-          android:value="false" />
-          
-        <!-- Dummy Facebook App ID to stop flutter_facebook_auth plugin crash -->
+            android:name="io.flutter.embedding.android.EnableImpeller"
+            android:value="false" />
         <meta-data android:name="com.facebook.sdk.ApplicationId" android:value="@string/facebook_app_id"/>
         <meta-data android:name="com.facebook.sdk.ClientToken" android:value="@string/facebook_client_token"/>
-        
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -57,7 +55,6 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
-            <!-- CallKit support -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -70,7 +67,6 @@
             android:name="flutterEmbedding"
             android:value="2" />
 
-        <!-- ✅ Flutter CallKit Incoming Service definitions -->
         <service
             android:name="com.hiennv.flutter_callkit_incoming.CallkitIncomingService"
             android:enabled="true"

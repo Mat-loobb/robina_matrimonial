@@ -1,7 +1,4 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:percent_indicator/circular_percent_indicator.dart';
 import 'package:provider/provider.dart';
 import '../../theme/app_theme.dart';
@@ -15,9 +12,8 @@ import '../../providers/auth_provider.dart';
 import '../../providers/profile_provider.dart';
 import '../matches/matches_screen.dart';
 import '../inbox/inbox_screen.dart';
-import '../filter/filter_screen.dart';
+import '../social/social_screen.dart';
 import '../profile/my_profile_screen.dart';
-import 'package:firebase_messaging/firebase_messaging.dart';
 
 
 class HomeScreen extends StatefulWidget {
@@ -30,31 +26,18 @@ class _HomeScreenState extends State<HomeScreen> {
   int _selectedIndex = 0;
 
   int _unreadNotifs = 0;
-  // FIX: separate counts — msgs + missed calls = inbox badge
   int _unreadMsgs = 0;
   int _missedCalls = 0;
-  bool _inboxTabOpened = false; // track karo inbox tab khula ya nahi
+  bool _inboxTabOpened = false; 
   int get _inboxCount => _unreadMsgs + _missedCalls;
 
   @override
   void initState() {
     super.initState();
-    _setupNotifications();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<ProfileProvider>().loadMyProfile();
       _loadDotCounts();
     });
-  }
-
-  Future<void> _setupNotifications() async {
-    try {
-      FirebaseMessaging messaging = FirebaseMessaging.instance;
-      await messaging.requestPermission();
-      String? token = await messaging.getToken();
-      print("🔥 HOME TOKEN: $token");
-    } catch (e) {
-      print("Notification error: $e");
-    }
   }
 
   Future<void> _loadDotCounts() async {
@@ -133,7 +116,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             const MatchesScreen(),
             const InboxScreen(),
-            const FilterScreen(),
+            const SocialScreen(),
             const MyProfileScreen(),
           ],
         ),
@@ -185,7 +168,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ]),
                   label: 'Inbox'),
 
-              const BottomNavigationBarItem(icon: Icon(Icons.tune_outlined), activeIcon: Icon(Icons.tune_rounded), label: 'Filter'),
+              const BottomNavigationBarItem(icon: Icon(Icons.group_outlined), activeIcon: Icon(Icons.group_rounded), label: 'Social'),
 
               BottomNavigationBarItem(
                   icon: _NavProfileIcon(photoUrl: photoUrl, isActive: false),
@@ -240,6 +223,37 @@ class _HomeTabState extends State<_HomeTab> {
   List<Map<String, dynamic>> _allMatches = [];
   bool _isLoading = true, _hasError = false;
   int _profileViews = 0, _matchesCount = 0, _interestsCount = 0;
+  int _avgMatchScore = 0;
+
+  // Filters State
+  int _ageMin = 18, _ageMax = 35;
+  int _heightMin = 150, _heightMax = 200;
+  String _city = '', _caste = '', _education = '', _maritalStatus = '';
+  final List<String> _chips = ['All', 'Age', 'City', 'Caste', 'Education', 'Marital', 'Height'];
+  String _activeChip = 'All';
+
+  bool get _anyFilterActive => _ageMin != 18 || _ageMax != 35 || _heightMin != 150 || _heightMax != 200 || _city.isNotEmpty || _caste.isNotEmpty || _education.isNotEmpty || _maritalStatus.isNotEmpty;
+
+  String _chipLabel(String chip) {
+    if (chip == 'Age') return (_ageMin != 18 || _ageMax != 35) ? '$_ageMin-$_ageMax yrs' : 'Age';
+    if (chip == 'Height') return (_heightMin != 150 || _heightMax != 200) ? '$_heightMin-${_heightMax}cm' : 'Height';
+    if (chip == 'City') return _city.isNotEmpty ? _city : 'City';
+    if (chip == 'Caste') return _caste.isNotEmpty ? _caste : 'Caste';
+    if (chip == 'Education') return _education.isNotEmpty ? _education : 'Education';
+    if (chip == 'Marital') return _maritalStatus.isNotEmpty ? _maritalStatus : 'MaritalStatus';
+    return chip;
+  }
+
+  bool _isChipActive(String chip) {
+    if (chip == 'All') return _activeChip == 'All';
+    if (chip == 'Age') return _ageMin != 18 || _ageMax != 35;
+    if (chip == 'Height') return _heightMin != 150 || _heightMax != 200;
+    if (chip == 'City') return _city.isNotEmpty;
+    if (chip == 'Caste') return _caste.isNotEmpty;
+    if (chip == 'Education') return _education.isNotEmpty;
+    if (chip == 'Marital') return _maritalStatus.isNotEmpty;
+    return false;
+  }
 
   @override
   void initState() { super.initState(); _loadData(); }
@@ -249,11 +263,33 @@ class _HomeTabState extends State<_HomeTab> {
 
   Future<void> _loadData() async {
     setState(() { _isLoading = true; _hasError = false; });
-    final result = await MatchService.getMatches(limit: 20);
+    final result = await MatchService.getMatches(
+      limit: 50,
+      city: _city.isEmpty || _city == 'Any City' ? null : _city,
+      minAge: _ageMin != 18 ? _ageMin : null,
+      maxAge: _ageMax != 35 ? _ageMax : null,
+      caste: _caste.isEmpty || _caste == 'Any Caste' ? null : _caste,
+      education: _education.isEmpty || _education == 'Any Education' ? null : _education,
+      maritalStatus: _maritalStatus.isEmpty || _maritalStatus == 'Any Status' ? null : _maritalStatus,
+      minHeight: _heightMin != 150 ? _heightMin : null,
+      maxHeight: _heightMax != 200 ? _heightMax : null,
+    );
     if (!mounted) return;
     if (result['success']) {
       final data = result['data'];
-      setState(() { _allMatches = List<Map<String, dynamic>>.from(data['profiles'] ?? []); _matchesCount = data['total'] ?? 0; _isLoading = false; });
+      final profiles = List<Map<String, dynamic>>.from(data['profiles'] ?? []);
+      // Calculate real average match score from profiles
+      int avgScore = 0;
+      if (profiles.isNotEmpty) {
+        final total = profiles.fold<int>(0, (sum, p) => sum + ((p['match_score'] ?? 0) as int));
+        avgScore = (total / profiles.length).round();
+      }
+      setState(() {
+        _allMatches = profiles;
+        _matchesCount = data['total'] ?? 0;
+        _avgMatchScore = avgScore;
+        _isLoading = false;
+      });
     } else {
       setState(() { _isLoading = false; _hasError = true; });
     }
@@ -270,6 +306,59 @@ class _HomeTabState extends State<_HomeTab> {
   List<Map<String, dynamic>> get _filtered {
     if (_searchQuery.trim().isEmpty) return _allMatches;
     return _allMatches.where((p) => (p['city'] ?? '').toString().toLowerCase().contains(_searchQuery.toLowerCase())).toList();
+  }
+
+  void _onChipTap(String chip) {
+    if (chip == 'All') {
+      setState(() {
+        _activeChip = 'All';
+        _ageMin = 18; _ageMax = 35;
+        _heightMin = 150; _heightMax = 200;
+        _city = ''; _caste = ''; _education = ''; _maritalStatus = '';
+      });
+      _loadData();
+      return;
+    }
+    setState(() => _activeChip = chip);
+    _showFilterSheet(chip);
+  }
+
+  void _showFilterSheet(String chip) {
+    showModalBottomSheet(context: context, isScrollControlled: true, useSafeArea: true, backgroundColor: AppColors.white, shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))), builder: (_) => StatefulBuilder(builder: (ctx, setSheet) => AnimatedPadding(duration: const Duration(milliseconds: 150), padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom), child: Padding(padding: const EdgeInsets.fromLTRB(20, 8, 20, 24), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Center(child: Container(width: 40, height: 4, margin: const EdgeInsets.only(bottom: 16), decoration: BoxDecoration(color: AppColors.grey300, borderRadius: BorderRadius.circular(2)))),
+        Row(children: [
+          Text(chip, style: const TextStyle(fontFamily: 'Inter', fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.black)),
+          const Spacer(),
+          if (_isChipActive(chip)) GestureDetector(onTap: () {
+            setSheet(() {
+              if (chip == 'Age') { _ageMin = 18; _ageMax = 35; }
+              if (chip == 'City') _city = '';
+              if (chip == 'Caste') _caste = '';
+              if (chip == 'Education') _education = '';
+              if (chip == 'Marital') _maritalStatus = '';
+              if (chip == 'Height') { _heightMin = 150; _heightMax = 200; }
+            });
+            setState(() {});
+          }, child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), decoration: BoxDecoration(color: AppColors.error.withOpacity(0.1), borderRadius: BorderRadius.circular(8)), child: const Text('Clear', style: TextStyle(fontFamily: 'Inter', fontSize: 12, color: AppColors.error, fontWeight: FontWeight.w600))))
+        ]),
+        const SizedBox(height: 18),
+        if (chip == 'Age') Row(children: [
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('Min Age', style: TextStyle(fontFamily: 'Inter', fontSize: 12, color: AppColors.grey600)), const SizedBox(height: 6), DropdownButtonFormField<int>(value: _ageMin, style: const TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.black), items: List.generate(63, (i) => i + 18).map((a) => DropdownMenuItem(value: a, child: Text('$a'))).toList(), onChanged: (v) => setSheet(() => _ageMin = v!))])),
+          const Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: Text('to', style: TextStyle(color: AppColors.grey500))),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('Max Age', style: TextStyle(fontFamily: 'Inter', fontSize: 12, color: AppColors.grey600)), const SizedBox(height: 6), DropdownButtonFormField<int>(value: _ageMax, style: const TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.black), items: List.generate(63, (i) => i + 18).map((a) => DropdownMenuItem(value: a, child: Text('$a'))).toList(), onChanged: (v) => setSheet(() => _ageMax = v!))])),
+        ]),
+        if (chip == 'Height') Row(children: [
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('Min (cm)', style: TextStyle(fontFamily: 'Inter', fontSize: 12, color: AppColors.grey600)), const SizedBox(height: 6), TextFormField(initialValue: '$_heightMin', keyboardType: TextInputType.number, style: const TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.black), onChanged: (v) => setSheet(() => _heightMin = int.tryParse(v) ?? 150))])),
+          const Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: Text('to', style: TextStyle(color: AppColors.grey500))),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('Max (cm)', style: TextStyle(fontFamily: 'Inter', fontSize: 12, color: AppColors.grey600)), const SizedBox(height: 6), TextFormField(initialValue: '$_heightMax', keyboardType: TextInputType.number, style: const TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.black), onChanged: (v) => setSheet(() => _heightMax = int.tryParse(v) ?? 200))])),
+        ]),
+        if (chip == 'City') DropdownButtonFormField<String>(value: _city.isEmpty ? 'Any City' : _city, style: const TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.black), items: ['Any City', ...AppConstants.pakistaniCities].map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(), onChanged: (v) => setSheet(() => _city = v == 'Any City' ? '' : v!)),
+        if (chip == 'Caste') DropdownButtonFormField<String>(value: _caste.isEmpty ? 'Any Caste' : _caste, style: const TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.black), items: ['Any Caste', ...AppConstants.muslimCastes].map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(), onChanged: (v) => setSheet(() => _caste = v == 'Any Caste' ? '' : v!)),
+        if (chip == 'Education') DropdownButtonFormField<String>(value: _education.isEmpty ? 'Any Education' : _education, style: const TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.black), items: ['Any Education', ...AppConstants.educationLevels].map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(), onChanged: (v) => setSheet(() => _education = v == 'Any Education' ? '' : v!)),
+        if (chip == 'Marital') DropdownButtonFormField<String>(value: _maritalStatus.isEmpty ? 'Any Status' : _maritalStatus, style: const TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.black), items: ['Any Status', ...AppConstants.maritalStatuses].map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(), onChanged: (v) => setSheet(() => _maritalStatus = v == 'Any Status' ? '' : v!)),
+        const SizedBox(height: 20),
+        SizedBox(width: double.infinity, height: 46, child: ElevatedButton(onPressed: () { setState(() {}); Navigator.pop(context); _loadData(); }, style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))), child: const Text('Apply Filter', style: TextStyle(fontFamily: 'Inter', fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.white))))
+    ])))));
   }
 
   @override
@@ -331,7 +420,7 @@ class _HomeTabState extends State<_HomeTab> {
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                _AiMatchCard(),
+                _AiMatchCard(score: _avgMatchScore),
                 const SizedBox(height: 14),
                 Row(children: [
                   _StatBox(label: 'Profile Views', count: _profileViews, onTap: () => Navigator.of(context).pushNamed(AppRoutes.profileViews)),
@@ -354,10 +443,48 @@ class _HomeTabState extends State<_HomeTab> {
                                 ? GestureDetector(onTap: () { _searchCtrl.clear(); setState(() => _searchQuery = ''); },
                                 child: const Icon(Icons.close_rounded, color: AppColors.grey400, size: 16))
                                 : null,
-                            contentPadding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+                            contentPadding: const EdgeInsets.symmetric(vertical: 0, horizontal: 12),
                             enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: AppColors.primary, width: 1.5)),
                             focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: AppColors.primary, width: 2)),
                             filled: true, fillColor: AppColors.white))),
+                const SizedBox(height: 12),
+                SizedBox(
+                  height: 38,
+                  child: ListView.builder(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: _chips.length,
+                    itemBuilder: (_, i) {
+                      final chip = _chips[i];
+                      final active = _isChipActive(chip);
+                      final selected = _activeChip == chip;
+                      final isAll = chip == 'All';
+                      return GestureDetector(
+                        onTap: () => _onChipTap(chip),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 200),
+                          margin: const EdgeInsets.only(right: 8),
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: (isAll && selected) || active ? AppColors.primary : AppColors.white,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: active || selected ? AppColors.primary : AppColors.grey300, width: 1.2),
+                          ),
+                          child: Text(
+                            _chipLabel(chip), 
+                            style: TextStyle(
+                              fontFamily: 'Inter', 
+                              fontSize: 12, 
+                              fontWeight: FontWeight.w600, 
+                              color: (active || (isAll && selected)) ? AppColors.white : Colors.black87
+                            ),
+                            textAlign: TextAlign.center,
+                          )
+                        )
+                      );
+                    }
+                  )
+                ),
                 const SizedBox(height: 18),
                 Row(children: [
                   Text(_searchQuery.isNotEmpty ? 'Results in "$_searchQuery"' : "Today's Matches",
@@ -416,23 +543,30 @@ class _HomeTabState extends State<_HomeTab> {
 }
 
 class _AiMatchCard extends StatelessWidget {
+  final int score;
+  const _AiMatchCard({required this.score});
+
   @override
   Widget build(BuildContext context) {
+    final pct = (score / 100).clamp(0.0, 1.0);
     return Container(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
             gradient: const LinearGradient(colors: [AppColors.primary, AppColors.primaryDark], begin: Alignment.topLeft, end: Alignment.bottomRight),
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: [BoxShadow(color: AppColors.primary.withOpacity(0.3), blurRadius: 12, offset: const Offset(0, 4))]),
+            borderRadius: BorderRadius.circular(12),
+            boxShadow: [BoxShadow(color: AppColors.primary.withOpacity(0.3), blurRadius: 10, offset: const Offset(0, 3))]),
         child: Row(children: [
           const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('AI Match Score', style: TextStyle(fontFamily: 'Inter', fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.white)),
-            SizedBox(height: 4),
-            Text('Based on your preferences', style: TextStyle(fontFamily: 'Inter', fontSize: 12, color: Colors.white70)),
+            Text('AI Match Score', style: TextStyle(fontFamily: 'Inter', fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.white)),
+            SizedBox(height: 2),
+            Text('Based on your preferences', style: TextStyle(fontFamily: 'Inter', fontSize: 11, color: Colors.white70)),
           ])),
-          CircularPercentIndicator(radius: 34, lineWidth: 5, percent: 0.87,
-              center: const Text('87%', style: TextStyle(fontFamily: 'Inter', fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.white)),
-              progressColor: AppColors.white, backgroundColor: Colors.white24, circularStrokeCap: CircularStrokeCap.round),
+          score == 0
+              ? const SizedBox(width: 44, height: 44, child: Center(child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5)))
+              : CircularPercentIndicator(
+                  radius: 22, lineWidth: 4, percent: pct,
+                  center: Text('$score%', style: const TextStyle(fontFamily: 'Inter', fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.white)),
+                  progressColor: AppColors.white, backgroundColor: Colors.white24, circularStrokeCap: CircularStrokeCap.round),
         ]));
   }
 }
@@ -448,15 +582,15 @@ class _StatBox extends StatelessWidget {
     return Expanded(
         child: GestureDetector(onTap: onTap,
             child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 10),
+                padding: const EdgeInsets.symmetric(vertical: 8),
                 decoration: BoxDecoration(
-                    color: AppColors.white, borderRadius: BorderRadius.circular(12),
+                    color: AppColors.white, borderRadius: BorderRadius.circular(10),
                     border: Border.all(color: AppColors.primaryMint),
-                    boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 6)]),
+                    boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 4)]),
                 child: Column(children: [
-                  Text('$count', style: const TextStyle(fontFamily: 'Inter', fontSize: 20, fontWeight: FontWeight.w700, color: AppColors.primary)),
-                  const SizedBox(height: 2),
-                  Text(label, style: const TextStyle(fontFamily: 'Inter', fontSize: 10, color: AppColors.grey600), textAlign: TextAlign.center),
+                  Text('$count', style: const TextStyle(fontFamily: 'Inter', fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.primary)),
+                  const SizedBox(height: 1),
+                  Text(label, style: const TextStyle(fontFamily: 'Inter', fontSize: 9, color: AppColors.grey600), textAlign: TextAlign.center),
                 ]))));
   }
 }

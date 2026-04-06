@@ -6,6 +6,8 @@ class AppConstants {
 
   // ✅ Live Render URL
   static const String baseUrl = 'https://robina-fastapi.onrender.com';
+  // ✅ Agora Config
+  static const String agoraAppId = '8733b70ed503472b96a6ae8107007523';
 
   static const List<String> muslimCastes = [
     'Syed', 'Awan', 'Jat', 'Rajput', 'Pathan', 'Arain', 'Gujjar',
@@ -154,4 +156,6 @@ class AppRoutes {
   static const String changePassword = '/change-password';
   static const String privacyPolicy = '/privacy-policy';
   static const String helpSupport = '/help-support';
+  static const String socialProfile = '/social-profile';
+  static const String followers = '/followers';
 }

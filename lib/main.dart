@@ -38,12 +38,13 @@ import 'providers/chat_provider.dart';
 import 'providers/call_state.dart';
 import 'screens/notifications/notifications_screen.dart';
 import 'screens/profile/profile_views_screen.dart';
+import 'screens/social/social_provider.dart';
+import 'screens/social/social_profile_screen.dart';
+import 'screens/social/followers_screen.dart';
 
-// ─── Local notifications plugin (foreground mein show karne ke liye) ─────────
 final FlutterLocalNotificationsPlugin _localNotif =
-FlutterLocalNotificationsPlugin();
+    FlutterLocalNotificationsPlugin();
 
-// ─── Background FCM handler — top level function zaroori ─────────────────────
 Future<void> _firebaseBackgroundHandler(RemoteMessage message) async {
   await Firebase.initializeApp();
   if (message.data['type'] == 'call') {
@@ -51,12 +52,11 @@ Future<void> _firebaseBackgroundHandler(RemoteMessage message) async {
   }
 }
 
-// ─── Callkit incoming — WhatsApp style ───────────────────────────────────────
 Future<void> _showCallkitIncoming(Map<String, dynamic> data) async {
   final callUuid =
-  (data['call_log_id'] != null && data['call_log_id'].toString().isNotEmpty)
-      ? data['call_log_id'].toString()
-      : const Uuid().v4();
+      (data['call_log_id'] != null && data['call_log_id'].toString().isNotEmpty)
+          ? data['call_log_id'].toString()
+          : const Uuid().v4();
 
   final params = CallKitParams(
     id: callUuid,
@@ -104,19 +104,16 @@ Future<void> _showCallkitIncoming(Map<String, dynamic> data) async {
   await FlutterCallkitIncoming.showCallkitIncoming(params);
 }
 
-// ─── MAIN ─────────────────────────────────────────────────────────────────────
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp();
   FirebaseMessaging.onBackgroundMessage(_firebaseBackgroundHandler);
 
-  // Local notifications init — foreground mein show karne ke liye
   const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
   const iosInit = DarwinInitializationSettings();
   await _localNotif.initialize(
     const InitializationSettings(android: androidInit, iOS: iosInit),
     onDidReceiveNotificationResponse: (details) {
-      // Notification tap pe handle
       if (details.payload != null) {
         try {
           final data = jsonDecode(details.payload!);
@@ -126,7 +123,6 @@ void main() async {
     },
   );
 
-  // Android notification channel
   const channel = AndroidNotificationChannel(
     'robina_general',
     'Robina Notifications',
@@ -135,7 +131,7 @@ void main() async {
   );
   await _localNotif
       .resolvePlatformSpecificImplementation<
-      AndroidFlutterLocalNotificationsPlugin>()
+          AndroidFlutterLocalNotificationsPlugin>()
       ?.createNotificationChannel(channel);
 
   SystemChrome.setPreferredOrientations([
@@ -154,21 +150,19 @@ void main() async {
         ChangeNotifierProvider(create: (_) => ProfileProvider()),
         ChangeNotifierProvider(create: (_) => CallState()),
         ChangeNotifierProvider(create: (_) => ChatProvider()),
+        ChangeNotifierProvider(create: (_) => SocialProvider()),
       ],
       child: const RobinaApp(),
     ),
   );
 }
 
-// ─── Notification tap handler — global (background + foreground) ──────────────
 void _handleNotificationTap(Map<String, dynamic> data) {
   final nav = RobinaApp.navigatorKey.currentState;
   if (nav == null) return;
   final type = data['type'];
   switch (type) {
     case 'call':
-      // ✅ WhatsApp style: notification tap pe CallKit Accept/Decline UI dikhao
-      // Direct call screen open karna galat tha — user ko Accept/Decline nahi milta tha
       _showCallkitIncoming(data);
       break;
     case 'message':
@@ -186,13 +180,11 @@ void _handleNotificationTap(Map<String, dynamic> data) {
   }
 }
 
-// ─── Show local notification (foreground) ────────────────────────────────────
 Future<void> _showLocalNotification(RemoteMessage message) async {
   final notif = message.notification;
   String title = notif?.title ?? '';
   String body = notif?.body ?? '';
 
-  // ✅ Data-only message handle karo
   if (title.isEmpty) title = message.data['title'] ?? 'New Notification';
   if (body.isEmpty) body = message.data['body'] ?? message.data['content'] ?? '';
 
@@ -210,7 +202,6 @@ Future<void> _showLocalNotification(RemoteMessage message) async {
         importance: Importance.max,
         priority: Priority.high,
         icon: '@mipmap/ic_launcher',
-        // ✅ Add sound/vibration for importance
         playSound: true,
         enableVibration: true,
       ),
@@ -224,13 +215,11 @@ Future<void> _showLocalNotification(RemoteMessage message) async {
   );
 }
 
-// ─── ROBINA APP ───────────────────────────────────────────────────────────────
 class RobinaApp extends StatefulWidget {
   const RobinaApp({super.key});
 
-  // FIX: Single navigatorKey — used everywhere
   static final GlobalKey<NavigatorState> navigatorKey =
-  GlobalKey<NavigatorState>();
+      GlobalKey<NavigatorState>();
 
   @override
   State<RobinaApp> createState() => _RobinaAppState();
@@ -240,18 +229,14 @@ class _RobinaAppState extends State<RobinaApp> {
   @override
   void initState() {
     super.initState();
-    // FIX: ApiClient ko same navigatorKey do — 401 redirect kaam karega
     ApiClient.navigatorKey = RobinaApp.navigatorKey;
 
-    // Delay 1: FCM + CallKit — heavy native plugins (800ms delay)
     Future.delayed(const Duration(milliseconds: 800), () {
       if (!mounted) return;
       _setupFCM();
       _setupCallKit();
     });
 
-    // Delay 2: WebSocket — only connect if user is already logged in
-    // Using 1.5s to ensure token is readable after StorageService init
     Future.delayed(const Duration(milliseconds: 1500), () async {
       if (!mounted) return;
       final token = await StorageService.getToken();
@@ -261,49 +246,41 @@ class _RobinaAppState extends State<RobinaApp> {
     });
   }
 
-  // ─── FCM Setup ──────────────────────────────────────────────
   void _setupFCM() async {
     final messaging = FirebaseMessaging.instance;
 
     await messaging.requestPermission(alert: true, badge: true, sound: true);
 
-    // Save token
     final token = await messaging.getToken();
     if (token != null) await _saveFcmToken(token);
 
     messaging.onTokenRefresh.listen((t) => _saveFcmToken(t));
 
-    // FIX: Foreground — show local notification for ALL types
     FirebaseMessaging.onMessage.listen((RemoteMessage message) async {
       final type = message.data['type'];
       if (type == 'call') {
-        
         await _showCallkitIncoming(message.data);
       } else if (type == 'message') {
-        // Agar user usi chat ke ander betha hai tou oper notification mat dikhao
         final cid = message.data['conversation_id'];
         final cp = context.read<ChatProvider>();
-        if (cp.activeConversationId.isNotEmpty && cp.activeConversationId == cid) {
-          return; // Ignore local notification
+        if (cp.activeConversationId.isNotEmpty &&
+            cp.activeConversationId == cid) {
+          return;
         }
         await _showLocalNotification(message);
       } else {
-        // Message / interest / profile_view = local notification
         await _showLocalNotification(message);
       }
     });
 
-    // Background tap
     FirebaseMessaging.onMessageOpenedApp.listen((message) {
       _handleNotificationTap(message.data);
     });
 
-    // App killed state se call notification tap karne pe
     final initial = await messaging.getInitialMessage();
     if (initial != null) {
       Future.delayed(const Duration(seconds: 1), () {
         if (initial.data['type'] == 'call') {
-          // ✅ Killed state mein bhi CallKit Accept/Decline UI dikhao
           _showCallkitIncoming(initial.data);
         } else {
           _handleNotificationTap(initial.data);
@@ -327,9 +304,7 @@ class _RobinaAppState extends State<RobinaApp> {
     } catch (_) {}
   }
 
-  // ─── CallKit Setup ──────────────────────────────────────────
   void _setupCallKit() {
-    // activeCalls check \u2014 non-blocking microtask (Killed state launch)
     Future.microtask(() async {
       try {
         final calls = await FlutterCallkitIncoming.activeCalls();
@@ -339,7 +314,9 @@ class _RobinaAppState extends State<RobinaApp> {
           if (callLogId.isNotEmpty) _acceptCall(callLogId);
           WidgetsBinding.instance.addPostFrameCallback((_) {
             RobinaApp.navigatorKey.currentState?.pushNamed(
-              extra['call_type'] == 'video' ? AppRoutes.videoCall : AppRoutes.audioCall,
+              extra['call_type'] == 'video'
+                  ? AppRoutes.videoCall
+                  : AppRoutes.audioCall,
               arguments: {
                 'name': extra['caller_name'] ?? 'User',
                 'userId': extra['caller_id'] ?? '',
@@ -352,7 +329,6 @@ class _RobinaAppState extends State<RobinaApp> {
       } catch (_) {}
     });
 
-    // Register event listener immediately (non-blocking)
     FlutterCallkitIncoming.onEvent.listen((CallEvent? event) {
       if (event == null) return;
       final extra = event.body['extra'] as Map? ?? {};
@@ -361,7 +337,7 @@ class _RobinaAppState extends State<RobinaApp> {
           final channelName = extra['channel_id']?.toString() ?? '';
           final callerId = extra['caller_id']?.toString() ?? '';
           final callLogId = extra['call_log_id']?.toString() ?? '';
-          
+
           if (callLogId.isNotEmpty) {
             _acceptCall(callLogId);
           }
@@ -371,7 +347,9 @@ class _RobinaAppState extends State<RobinaApp> {
               if (callerId != (myId ?? '___')) {
                 final nav = RobinaApp.navigatorKey.currentState;
                 nav?.pushNamed(
-                  extra['call_type'] == 'video' ? AppRoutes.videoCall : AppRoutes.audioCall,
+                  extra['call_type'] == 'video'
+                      ? AppRoutes.videoCall
+                      : AppRoutes.audioCall,
                   arguments: {
                     'name': extra['caller_name'] ?? 'User',
                     'userId': callerId,
@@ -388,10 +366,11 @@ class _RobinaAppState extends State<RobinaApp> {
           break;
         case Event.actionCallEnded:
         case Event.actionCallTimeout:
-          // Call end/timeout pe screen pop karo
           final nav = RobinaApp.navigatorKey.currentState;
           if (nav != null && nav.canPop()) {
-            try { nav.pop(); } catch (_) {}
+            try {
+              nav.pop();
+            } catch (_) {}
           }
           break;
         default:
@@ -406,7 +385,8 @@ class _RobinaAppState extends State<RobinaApp> {
       final token = await StorageService.getToken();
       if (token == null) return;
       await http.post(
-        Uri.parse('${AppConstants.baseUrl}/calls/accept?call_log_id=$callLogId'),
+        Uri.parse(
+            '${AppConstants.baseUrl}/calls/accept?call_log_id=$callLogId'),
         headers: {'Authorization': 'Bearer $token'},
       );
     } catch (_) {}
@@ -418,7 +398,8 @@ class _RobinaAppState extends State<RobinaApp> {
       final token = await StorageService.getToken();
       if (token == null) return;
       await http.post(
-        Uri.parse('${AppConstants.baseUrl}/calls/decline?call_log_id=$callLogId'),
+        Uri.parse(
+            '${AppConstants.baseUrl}/calls/decline?call_log_id=$callLogId'),
         headers: {'Authorization': 'Bearer $token'},
       );
     } catch (_) {}
@@ -431,7 +412,6 @@ class _RobinaAppState extends State<RobinaApp> {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.theme,
       initialRoute: AppRoutes.logo,
-      // FIX: Single navigatorKey — same as RobinaApp.navigatorKey
       navigatorKey: RobinaApp.navigatorKey,
       onGenerateRoute: _generateRoute,
       builder: (context, child) => child!,
@@ -512,7 +492,6 @@ class _RobinaAppState extends State<RobinaApp> {
         page = const InboxScreen();
         break;
       case AppRoutes.chat:
-      // FIX: All chat args properly passed
         final args = settings.arguments as Map?;
         page = ChatScreen(
           name: args?['name'] ?? 'User',
@@ -558,8 +537,26 @@ class _RobinaAppState extends State<RobinaApp> {
         page = const BlockedUsersScreen();
         break;
       case AppRoutes.helpSupport:
-        page = const Scaffold(body: Center(child: Text('Help & Support Coming Soon')));
+        page = const Scaffold(
+            body: Center(child: Text('Help & Support Coming Soon')));
         break;
+
+      // ── Social Routes ──────────────────────────────────────────
+      case AppRoutes.socialProfile:
+        final args = settings.arguments as Map<String, dynamic>?;
+        page = SocialProfileScreen(
+          userId: args?['userId'] ?? '',
+          isSelf: args?['isSelf'] == true,
+        );
+        break;
+      case AppRoutes.followers:
+        final args = settings.arguments as Map<String, dynamic>?;
+        page = FollowersScreen(
+          userId: args?['userId'] ?? '',
+          initialTab: args?['tab'] ?? 'followers',
+        );
+        break;
+
       default:
         page = const Scaffold(
           body: Center(child: Text('Page not found')),

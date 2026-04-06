@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_ringtone_player/flutter_ringtone_player.dart';
+import '../utils/app_constants.dart';
 
 enum CallStatus { calling, ringing, connected, ended }
 
@@ -24,7 +25,8 @@ class CallState extends ChangeNotifier {
   int _seconds = 0;
   final FlutterLocalNotificationsPlugin _localNotif = FlutterLocalNotificationsPlugin();
 
-  final StreamController<Map<String, dynamic>> _wsController = StreamController<Map<String, dynamic>>.broadcast();
+  final StreamController<Map<String, dynamic>> _wsController =
+  StreamController<Map<String, dynamic>>.broadcast();
   Stream<Map<String, dynamic>> get wsEvents => _wsController.stream;
 
   String get durationString {
@@ -34,12 +36,13 @@ class CallState extends ChangeNotifier {
   }
 
   void dispatchWsEvent(Map<String, dynamic> event) {
-    if (event['type'] == 'call_ended' || event['type'] == 'call_declined') {
+    final type = event['type'];
+    if (type == 'call_ended' || type == 'call_declined') {
       endCallLocally();
-    } else if (event['type'] == 'call_accepted') {
+    } else if (type == 'call_accepted') {
       status = CallStatus.connected;
       notifyListeners();
-    } else if (event['type'] == 'call_ringing') {
+    } else if (type == 'call_ringing') {
       if (status == CallStatus.calling) {
         status = CallStatus.ringing;
         notifyListeners();
@@ -88,38 +91,32 @@ class CallState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> joinAudioCall() async {
-    await _initAgora(false);
-  }
-
-  Future<void> joinVideoCall() async {
-    await _initAgora(true);
-  }
+  Future<void> joinAudioCall() async => await _initAgora(false);
+  Future<void> joinVideoCall() async => await _initAgora(true);
 
   Future<void> _initAgora(bool isVideo) async {
     if (engine != null) return;
-
     try {
       engine = createAgoraRtcEngine();
-      // NOTE: Using placeholder or known app id since AppConstants.agoraAppId not found
-      await engine!.initialize(const RtcEngineContext(appId: 'eaebb3992d9d45e5ae117185cd5c67e5')); 
+      await engine!.initialize(RtcEngineContext(appId: AppConstants.agoraAppId));
 
-      engine!.registerEventHandler(
-        RtcEngineEventHandler(
-          onJoinChannelSuccess: (RtcConnection connection, int elapsed) {
-             // local joined
-          },
-          onUserJoined: (RtcConnection connection, int remoteUid, int elapsed) {
-            this.remoteUid = remoteUid;
-            this.status = CallStatus.connected;
-            _startTimer();
-            notifyListeners();
-          },
-          onUserOffline: (RtcConnection connection, int remoteUid, UserOfflineReasonType reason) {
-            endCallLocally();
-          },
-        ),
-      );
+      engine!.registerEventHandler(RtcEngineEventHandler(
+        onJoinChannelSuccess: (conn, elapsed) {
+          debugPrint('AGORA joined OK');
+        },
+        onUserJoined: (conn, remoteUid, elapsed) {
+          this.remoteUid = remoteUid;
+          status = CallStatus.connected;
+          _startTimer();
+          notifyListeners();
+        },
+        onUserOffline: (conn, remoteUid, reason) {
+          endCallLocally();
+        },
+        onError: (err, msg) {
+          debugPrint('AGORA ERROR: $err - $msg');
+        },
+      ));
 
       if (isVideo) {
         await engine!.enableVideo();
@@ -128,9 +125,6 @@ class CallState extends ChangeNotifier {
         await engine!.enableAudio();
         await engine!.disableVideo();
       }
-      
-      this.isSpeaker = isVideo;
-      await engine!.setEnableSpeakerphone(isVideo);
 
       await engine!.joinChannel(
         token: rtcToken,
@@ -145,7 +139,15 @@ class CallState extends ChangeNotifier {
         ),
       );
 
+      // speakerphone AFTER joinChannel
+      await Future.delayed(const Duration(milliseconds: 500));
+      try {
+        isSpeaker = isVideo;
+        await engine!.setEnableSpeakerphone(isVideo);
+      } catch (_) {}
+
     } catch (e) {
+      debugPrint('AGORA EXCEPTION: $e');
       endCallLocally();
     }
   }
@@ -168,13 +170,11 @@ class CallState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void switchCamera() {
-    engine?.switchCamera();
-  }
-  
+  void switchCamera() => engine?.switchCamera();
+
   void _startTimer() {
     _timer?.cancel();
-    _timer = Timer.periodic(const Duration(seconds: 1), (t) {
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       _seconds++;
       _updateNotification();
       notifyListeners();
@@ -184,32 +184,27 @@ class CallState extends ChangeNotifier {
 
   Future<void> _updateNotification() async {
     if (status != CallStatus.connected) return;
-    final icon = isVideoCall ? '📹' : '📞';
-
-    const android = AndroidNotificationDetails(
-      'robina_call_active',
-      'Active Call',
-      channelDescription: 'Ongoing call duration',
-      importance: Importance.low,
-      priority: Priority.low,
-      ongoing: true,
-      onlyAlertOnce: true,
-      showWhen: false,
-      color: Color(0xFF0E3672),
-    );
-    const ios = DarwinNotificationDetails(
-      presentAlert: false,
-      presentBadge: false,
-      presentSound: false,
-    );
-
-    const NotificationDetails details = NotificationDetails(android: android, iOS: ios);
-
     await _localNotif.show(
       999,
-      '$icon Call with $remoteName',
+      '${isVideoCall ? '📹' : '📞'} Call with $remoteName',
       durationString,
-      details,
+      const NotificationDetails(
+        android: AndroidNotificationDetails(
+          'robina_call_active', 'Active Call',
+          channelDescription: 'Ongoing call',
+          importance: Importance.low,
+          priority: Priority.low,
+          ongoing: true,
+          onlyAlertOnce: true,
+          showWhen: false,
+          color: Color(0xFF0E3672),
+        ),
+        iOS: DarwinNotificationDetails(
+          presentAlert: false,
+          presentBadge: false,
+          presentSound: false,
+        ),
+      ),
     );
   }
 
@@ -225,7 +220,7 @@ class CallState extends ChangeNotifier {
     FlutterRingtonePlayer().stop();
     notifyListeners();
   }
-  
+
   @override
   void dispose() {
     _wsController.close();

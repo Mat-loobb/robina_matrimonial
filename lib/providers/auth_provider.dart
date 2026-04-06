@@ -225,7 +225,6 @@ class AuthProvider extends ChangeNotifier {
     _profileComplete = value;
     notifyListeners();
   }
-
   void setVerified(bool value) {
     _isVerified = value;
     notifyListeners();
