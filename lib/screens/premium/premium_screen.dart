@@ -255,7 +255,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
                   borderRadius: BorderRadius.circular(14)),
               child: Row(children: [
                 Container(width: 50, height: 50,
-                    decoration: BoxDecoration(color: Colors.white.withOpacity(0.15), shape: BoxShape.circle),
+                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.15), shape: BoxShape.circle),
                     child: const Icon(Icons.workspace_premium_rounded, color: Color(0xFFD4AF37), size: 28)),
                 const SizedBox(width: 14),
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -273,7 +273,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
                 Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                     decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.15),
+                        color: Colors.white.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(20)),
                     child: const Text('Active', style: TextStyle(
                         fontFamily: 'Inter', fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white))),
@@ -293,7 +293,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
                   borderRadius: BorderRadius.circular(14)),
               child: Row(children: [
                 Container(width: 46, height: 46,
-                    decoration: BoxDecoration(color: Colors.white.withOpacity(0.15), shape: BoxShape.circle),
+                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.15), shape: BoxShape.circle),
                     child: const Icon(Icons.workspace_premium_rounded, color: Color(0xFFD4AF37), size: 24)),
                 const SizedBox(width: 12),
                 const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -391,7 +391,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
               onPressed: _isSubscribing ? null : _startPurchase,
               style: ElevatedButton.styleFrom(
                   backgroundColor: _isPremium ? AppColors.success : AppColors.primary,
-                  disabledBackgroundColor: AppColors.primary.withOpacity(0.7),
+                  disabledBackgroundColor: AppColors.primary.withValues(alpha: 0.7),
                   elevation: 0,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
               child: _isSubscribing

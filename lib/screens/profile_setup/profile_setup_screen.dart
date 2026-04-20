@@ -182,6 +182,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
     if (!mounted) return;
     setState(() => _isLoading = false);
 
+    if (!mounted) return;
     if (result['success']) {
       if (_step < _totalSteps) {
         setState(() => _step++);
@@ -285,7 +286,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                   onPressed: _isLoading ? null : _next,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primary,
-                    disabledBackgroundColor: AppColors.primary.withOpacity(0.7),
+                    disabledBackgroundColor: AppColors.primary.withValues(alpha: 0.7),
                     elevation: 0,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                   ),
@@ -532,7 +533,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
       final picked = await picker.pickImage(source: source, imageQuality: 80);
       if (picked != null) setState(() => _profilePhoto = File(picked.path));
     } catch (e) {
-      showAppSnackBar(context, 'Failed to pick image', isError: true);
+      if (mounted) showAppSnackBar(context, 'Failed to pick image', isError: true);
     }
   }
 }

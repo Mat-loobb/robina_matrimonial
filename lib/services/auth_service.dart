@@ -12,8 +12,10 @@ class AuthService {
     required String countryCode,
     required String password,
     required String gender,
+    required DateTime dateOfBirth,
   }) async {
     try {
+      final dob = '${dateOfBirth.year}-${dateOfBirth.month.toString().padLeft(2, '0')}-${dateOfBirth.day.toString().padLeft(2, '0')}';
       final response = await ApiClient.post(
         ApiConstants.signup,
         data: {
@@ -23,6 +25,7 @@ class AuthService {
           'country_code': countryCode,
           'password': password,
           'gender': gender,
+          'date_of_birth': dob,
         },
       );
       return {'success': true, 'data': response.data};
@@ -85,8 +88,6 @@ class AuthService {
       );
 
       final data = response.data;
-
-      // Save token and user info
       await StorageService.saveToken(data['access_token']);
       await StorageService.saveUserId(data['user_id']);
       await StorageService.saveRememberMe(rememberMe);
@@ -181,9 +182,7 @@ class AuthService {
   // Delete Account
   static Future<Map<String, dynamic>> deleteAccount() async {
     try {
-      final response = await ApiClient.delete(
-        ApiConstants.deleteAccount,
-      );
+      final response = await ApiClient.delete(ApiConstants.deleteAccount);
       await StorageService.clearAll();
       return {'success': true, 'data': response.data};
     } catch (e) {

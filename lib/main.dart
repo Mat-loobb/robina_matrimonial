@@ -1,14 +1,12 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
-import 'package:flutter_callkit_incoming/entities/entities.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:http/http.dart' as http;
-import 'package:uuid/uuid.dart';
 
 import 'theme/app_theme.dart';
 import 'utils/app_constants.dart';
@@ -27,85 +25,45 @@ import 'screens/interest/interest_requests_screen.dart';
 import 'screens/inbox/inbox_screen.dart';
 import 'screens/inbox/chat_screen.dart';
 import 'screens/inbox/blocked_users_screen.dart';
-import 'screens/calls/call_screens.dart';
 import 'screens/filter/filter_screen.dart';
 import 'screens/profile/my_profile_screen.dart';
 import 'screens/premium/premium_screen.dart';
-import 'screens/settings/settings_screen.dart' hide HelpSupportScreen;
+import 'screens/settings/settings_screen.dart' hide HelpSupportScreen, PrivacyPolicyScreen;
 import 'providers/auth_provider.dart';
 import 'providers/profile_provider.dart';
 import 'providers/chat_provider.dart';
-import 'providers/call_state.dart';
 import 'screens/notifications/notifications_screen.dart';
 import 'screens/profile/profile_views_screen.dart';
 import 'screens/social/social_provider.dart';
 import 'screens/social/social_profile_screen.dart';
-import 'screens/social/followers_screen.dart';
+import 'screens/settings/privacy_policy_screen.dart';
+import 'screens/settings/help_support_screen.dart';
 
 final FlutterLocalNotificationsPlugin _localNotif =
-    FlutterLocalNotificationsPlugin();
+FlutterLocalNotificationsPlugin();
 
+@pragma('vm:entry-point')
 Future<void> _firebaseBackgroundHandler(RemoteMessage message) async {
   await Firebase.initializeApp();
-  if (message.data['type'] == 'call') {
-    await _showCallkitIncoming(message.data);
-  }
-}
-
-Future<void> _showCallkitIncoming(Map<String, dynamic> data) async {
-  final callUuid =
-      (data['call_log_id'] != null && data['call_log_id'].toString().isNotEmpty)
-          ? data['call_log_id'].toString()
-          : const Uuid().v4();
-
-  final params = CallKitParams(
-    id: callUuid,
-    nameCaller: data['caller_name'] ?? 'Unknown',
-    appName: 'Robina Matrimonial',
-    type: data['call_type'] == 'video' ? 1 : 0,
-    duration: 30000,
-    textAccept: 'Accept',
-    textDecline: 'Decline',
-    extra: {
-      'caller_id': data['caller_id'] ?? '',
-      'channel_id': data['channel_id'] ?? '',
-      'call_type': data['call_type'] ?? 'audio',
-      'caller_name': data['caller_name'] ?? '',
-      'call_log_id': callUuid,
-    },
-    android: const AndroidParams(
-      isCustomNotification: true,
-      isShowLogo: false,
-      ringtonePath: 'system_ringtone_default',
-      backgroundColor: '#0E3672',
-      actionColor: '#4CAF50',
-      textColor: '#ffffff',
-      incomingCallNotificationChannelName: "Incoming Call",
-      missedCallNotificationChannelName: "Missed Call",
-    ),
-    ios: const IOSParams(
-      iconName: 'CallKitLogo',
-      handleType: 'generic',
-      supportsVideo: true,
-      maximumCallGroups: 1,
-      maximumCallsPerCallGroup: 1,
-      audioSessionMode: 'default',
-      audioSessionActive: true,
-      audioSessionPreferredSampleRate: 44100.0,
-      audioSessionPreferredIOBufferDuration: 0.005,
-      supportsDTMF: false,
-      supportsHolding: false,
-      supportsGrouping: false,
-      supportsUngrouping: false,
-      ringtonePath: 'system_ringtone_default',
-    ),
-  );
-
-  await FlutterCallkitIncoming.showCallkitIncoming(params);
 }
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  final originalOnError = FlutterError.onError;
+  FlutterError.onError = (FlutterErrorDetails details) {
+    final lib = details.library ?? '';
+    final msg = details.exceptionAsString();
+    if (lib == 'image resource service' ||
+        msg.contains('HttpException') ||
+        msg.contains('statusCode: 404') ||
+        msg.contains('statusCode: 502') ||
+        msg.contains('statusCode: 503')) {
+      return;
+    }
+    originalOnError?.call(details);
+  };
+
   await Firebase.initializeApp();
   FirebaseMessaging.onBackgroundMessage(_firebaseBackgroundHandler);
 
@@ -131,7 +89,7 @@ void main() async {
   );
   await _localNotif
       .resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin>()
+      AndroidFlutterLocalNotificationsPlugin>()
       ?.createNotificationChannel(channel);
 
   SystemChrome.setPreferredOrientations([
@@ -141,6 +99,9 @@ void main() async {
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
     statusBarIconBrightness: Brightness.light,
+    systemNavigationBarColor: Colors.white,
+    systemNavigationBarIconBrightness: Brightness.dark,
+    systemNavigationBarDividerColor: Colors.transparent,
   ));
 
   runApp(
@@ -148,7 +109,6 @@ void main() async {
       providers: [
         ChangeNotifierProvider(create: (_) => AuthProvider()),
         ChangeNotifierProvider(create: (_) => ProfileProvider()),
-        ChangeNotifierProvider(create: (_) => CallState()),
         ChangeNotifierProvider(create: (_) => ChatProvider()),
         ChangeNotifierProvider(create: (_) => SocialProvider()),
       ],
@@ -162,9 +122,6 @@ void _handleNotificationTap(Map<String, dynamic> data) {
   if (nav == null) return;
   final type = data['type'];
   switch (type) {
-    case 'call':
-      _showCallkitIncoming(data);
-      break;
     case 'message':
       nav.pushNamed(AppRoutes.inbox);
       break;
@@ -186,7 +143,8 @@ Future<void> _showLocalNotification(RemoteMessage message) async {
   String body = notif?.body ?? '';
 
   if (title.isEmpty) title = message.data['title'] ?? 'New Notification';
-  if (body.isEmpty) body = message.data['body'] ?? message.data['content'] ?? '';
+  if (body.isEmpty)
+    body = message.data['body'] ?? message.data['content'] ?? '';
 
   if (title.isEmpty && body.isEmpty) return;
 
@@ -219,22 +177,23 @@ class RobinaApp extends StatefulWidget {
   const RobinaApp({super.key});
 
   static final GlobalKey<NavigatorState> navigatorKey =
-      GlobalKey<NavigatorState>();
+  GlobalKey<NavigatorState>();
 
   @override
   State<RobinaApp> createState() => _RobinaAppState();
 }
 
-class _RobinaAppState extends State<RobinaApp> {
+class _RobinaAppState extends State<RobinaApp> with WidgetsBindingObserver {
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     ApiClient.navigatorKey = RobinaApp.navigatorKey;
 
     Future.delayed(const Duration(milliseconds: 800), () {
       if (!mounted) return;
       _setupFCM();
-      _setupCallKit();
     });
 
     Future.delayed(const Duration(milliseconds: 1500), () async {
@@ -244,6 +203,29 @@ class _RobinaAppState extends State<RobinaApp> {
         Provider.of<ChatProvider>(context, listen: false).connectWs();
       }
     });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final cp = Provider.of<ChatProvider>(context, listen: false);
+
+    if (state == AppLifecycleState.resumed) {
+      // ✅ App foreground → reconnect
+      debugPrint('📱 App resumed → reconnecting WS');
+      cp.connectWs();
+    } else if (state == AppLifecycleState.detached) {
+      // ✅ Sirf app completely close hone pe disconnect
+      // paused/inactive ignore — keyboard, notifications etc se offline na ho
+      debugPrint('📱 App detached → disconnecting WS');
+      cp.disconnectWs();
+    }
+    // ✅ paused aur inactive bilkul ignore — online status disturb na ho
   }
 
   void _setupFCM() async {
@@ -258,19 +240,15 @@ class _RobinaAppState extends State<RobinaApp> {
 
     FirebaseMessaging.onMessage.listen((RemoteMessage message) async {
       final type = message.data['type'];
-      if (type == 'call') {
-        await _showCallkitIncoming(message.data);
-      } else if (type == 'message') {
+      if (type == 'message') {
         final cid = message.data['conversation_id'];
         final cp = context.read<ChatProvider>();
         if (cp.activeConversationId.isNotEmpty &&
             cp.activeConversationId == cid) {
           return;
         }
-        await _showLocalNotification(message);
-      } else {
-        await _showLocalNotification(message);
       }
+      await _showLocalNotification(message);
     });
 
     FirebaseMessaging.onMessageOpenedApp.listen((message) {
@@ -280,11 +258,7 @@ class _RobinaAppState extends State<RobinaApp> {
     final initial = await messaging.getInitialMessage();
     if (initial != null) {
       Future.delayed(const Duration(seconds: 1), () {
-        if (initial.data['type'] == 'call') {
-          _showCallkitIncoming(initial.data);
-        } else {
-          _handleNotificationTap(initial.data);
-        }
+        _handleNotificationTap(initial.data);
       });
     }
   }
@@ -300,107 +274,6 @@ class _RobinaAppState extends State<RobinaApp> {
           'Authorization': 'Bearer $authToken',
         },
         body: jsonEncode({'fcm_token': token}),
-      );
-    } catch (_) {}
-  }
-
-  void _setupCallKit() {
-    Future.microtask(() async {
-      try {
-        final calls = await FlutterCallkitIncoming.activeCalls();
-        if (calls is List && calls.isNotEmpty) {
-          final extra = calls[0]['extra'] as Map? ?? {};
-          final callLogId = extra['call_log_id']?.toString() ?? '';
-          if (callLogId.isNotEmpty) _acceptCall(callLogId);
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            RobinaApp.navigatorKey.currentState?.pushNamed(
-              extra['call_type'] == 'video'
-                  ? AppRoutes.videoCall
-                  : AppRoutes.audioCall,
-              arguments: {
-                'name': extra['caller_name'] ?? 'User',
-                'userId': extra['caller_id'] ?? '',
-                'channelName': extra['channel_id'] ?? '',
-                'callLogId': callLogId,
-              },
-            );
-          });
-        }
-      } catch (_) {}
-    });
-
-    FlutterCallkitIncoming.onEvent.listen((CallEvent? event) {
-      if (event == null) return;
-      final extra = event.body['extra'] as Map? ?? {};
-      switch (event.event) {
-        case Event.actionCallAccept:
-          final channelName = extra['channel_id']?.toString() ?? '';
-          final callerId = extra['caller_id']?.toString() ?? '';
-          final callLogId = extra['call_log_id']?.toString() ?? '';
-
-          if (callLogId.isNotEmpty) {
-            _acceptCall(callLogId);
-          }
-
-          if (channelName.isNotEmpty) {
-            StorageService.getUserId().then((myId) {
-              if (callerId != (myId ?? '___')) {
-                final nav = RobinaApp.navigatorKey.currentState;
-                nav?.pushNamed(
-                  extra['call_type'] == 'video'
-                      ? AppRoutes.videoCall
-                      : AppRoutes.audioCall,
-                  arguments: {
-                    'name': extra['caller_name'] ?? 'User',
-                    'userId': callerId,
-                    'channelName': channelName,
-                    'callLogId': callLogId,
-                  },
-                );
-              }
-            });
-          }
-          break;
-        case Event.actionCallDecline:
-          _declineCall(extra['call_log_id']?.toString() ?? '');
-          break;
-        case Event.actionCallEnded:
-        case Event.actionCallTimeout:
-          final nav = RobinaApp.navigatorKey.currentState;
-          if (nav != null && nav.canPop()) {
-            try {
-              nav.pop();
-            } catch (_) {}
-          }
-          break;
-        default:
-          break;
-      }
-    });
-  }
-
-  Future<void> _acceptCall(String callLogId) async {
-    if (callLogId.isEmpty) return;
-    try {
-      final token = await StorageService.getToken();
-      if (token == null) return;
-      await http.post(
-        Uri.parse(
-            '${AppConstants.baseUrl}/calls/accept?call_log_id=$callLogId'),
-        headers: {'Authorization': 'Bearer $token'},
-      );
-    } catch (_) {}
-  }
-
-  Future<void> _declineCall(String callLogId) async {
-    if (callLogId.isEmpty) return;
-    try {
-      final token = await StorageService.getToken();
-      if (token == null) return;
-      await http.post(
-        Uri.parse(
-            '${AppConstants.baseUrl}/calls/decline?call_log_id=$callLogId'),
-        headers: {'Authorization': 'Bearer $token'},
       );
     } catch (_) {}
   }
@@ -500,22 +373,7 @@ class _RobinaAppState extends State<RobinaApp> {
           photoUrl: args?['photoUrl'] ?? '',
           isOnline: args?['isOnline'] == true,
           lastSeen: args?['lastSeen'] ?? '',
-        );
-        break;
-      case AppRoutes.audioCall:
-        final args = settings.arguments as Map?;
-        page = AudioCallScreen(
-          name: args?['name'] ?? 'User',
-          userId: args?['userId'] ?? '',
-          isIncoming: args?['isIncoming'] == true,
-        );
-        break;
-      case AppRoutes.videoCall:
-        final args = settings.arguments as Map?;
-        page = VideoCallScreen(
-          name: args?['name'] ?? 'User',
-          userId: args?['userId'] ?? '',
-          isIncoming: args?['isIncoming'] == true,
+          userCode: args?['userCode'] ?? '',
         );
         break;
       case AppRoutes.filter:
@@ -537,11 +395,11 @@ class _RobinaAppState extends State<RobinaApp> {
         page = const BlockedUsersScreen();
         break;
       case AppRoutes.helpSupport:
-        page = const Scaffold(
-            body: Center(child: Text('Help & Support Coming Soon')));
+        page = const HelpSupportScreen();
         break;
-
-      // ── Social Routes ──────────────────────────────────────────
+      case AppRoutes.privacyPolicy:
+        page = const PrivacyPolicyScreen();
+        break;
       case AppRoutes.socialProfile:
         final args = settings.arguments as Map<String, dynamic>?;
         page = SocialProfileScreen(
@@ -549,14 +407,6 @@ class _RobinaAppState extends State<RobinaApp> {
           isSelf: args?['isSelf'] == true,
         );
         break;
-      case AppRoutes.followers:
-        final args = settings.arguments as Map<String, dynamic>?;
-        page = FollowersScreen(
-          userId: args?['userId'] ?? '',
-          initialTab: args?['tab'] ?? 'followers',
-        );
-        break;
-
       default:
         page = const Scaffold(
           body: Center(child: Text('Page not found')),

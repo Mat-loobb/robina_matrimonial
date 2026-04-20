@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:video_player/video_player.dart';
 import '../../theme/app_theme.dart';
 import 'post_model.dart';
 
@@ -12,18 +13,38 @@ class PostFullscreenScreen extends StatefulWidget {
 }
 
 class _PostFullscreenScreenState extends State<PostFullscreenScreen> {
-  bool _isPlaying = false;
-  bool _showControls = true;
+  VideoPlayerController? _videoCtrl;
+  bool _isInitialized = false;
 
   @override
   void initState() {
     super.initState();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    if (widget.post.mediaType == 'video' && widget.post.mediaUrl != null) {
+      _initVideo();
+    }
+  }
+
+  Future<void> _initVideo() async {
+    _videoCtrl = VideoPlayerController.networkUrl(Uri.parse(widget.post.mediaUrl!));
+    try {
+      await _videoCtrl!.initialize();
+      await _videoCtrl!.setLooping(true);
+      await _videoCtrl!.play();
+      if (mounted) {
+        setState(() {
+          _isInitialized = true;
+        });
+      }
+    } catch (e) {
+      debugPrint('Error loading video: $e');
+    }
   }
 
   @override
   void dispose() {
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    _videoCtrl?.dispose();
     super.dispose();
   }
 
@@ -32,96 +53,47 @@ class _PostFullscreenScreenState extends State<PostFullscreenScreen> {
     return Scaffold(
       backgroundColor: Colors.black,
       body: GestureDetector(
-        onTap: () => setState(() => _showControls = !_showControls),
+        onTap: () => Navigator.pop(context),
         child: Stack(
           fit: StackFit.expand,
           children: [
-            // Media content
+            // ── Centered Media content (Full Size) ────────────────────────
             Center(
-              child: AspectRatio(
-                aspectRatio: 16 / 9,
-                child: widget.post.mediaUrl != null && widget.post.mediaUrl!.isNotEmpty
-                    ? Image.network(widget.post.mediaUrl!, fit: BoxFit.contain,
-                        errorBuilder: (_, __, ___) => _placeholder)
-                    : _placeholder,
-              ),
+              child: widget.post.mediaType == 'video'
+                  ? (_isInitialized
+                      ? SizedBox.expand(
+                          child: FittedBox(
+                            fit: BoxFit.contain,
+                            child: SizedBox(
+                              width: _videoCtrl!.value.size.width,
+                              height: _videoCtrl!.value.size.height,
+                              child: VideoPlayer(_videoCtrl!),
+                            ),
+                          ),
+                        )
+                      : const CircularProgressIndicator(color: Colors.white))
+                  : widget.post.mediaType == 'text'
+                      ? _TextPostThumbnail(text: widget.post.text ?? '')
+                      : (widget.post.mediaUrl != null && widget.post.mediaUrl!.isNotEmpty)
+                          ? Image.network(widget.post.mediaUrl!, fit: BoxFit.contain,
+                              errorBuilder: (_, __, ___) => _placeholder)
+                          : _placeholder,
             ),
 
-            // Video play button
-            if (widget.post.mediaType == 'video')
+            // Video play button overlay (only shows when paused)
+            if (widget.post.mediaType == 'video' && _isInitialized)
               Center(
-                child: GestureDetector(
-                  onTap: () => setState(() => _isPlaying = !_isPlaying),
-                  child: AnimatedOpacity(
-                    opacity: !_isPlaying || _showControls ? 1.0 : 0.0,
-                    duration: const Duration(milliseconds: 200),
-                    child: Container(
-                      width: 64, height: 64,
-                      decoration: BoxDecoration(
-                        color: Colors.black45,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white, width: 2),
-                      ),
-                      child: Icon(
-                        _isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                        color: Colors.white, size: 36,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-
-            // Top controls
-            AnimatedOpacity(
-              opacity: _showControls ? 1.0 : 0.0,
-              duration: const Duration(milliseconds: 200),
-              child: SafeArea(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  child: Row(
-                    children: [
-                      IconButton(
-                        icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white),
-                        onPressed: () => Navigator.pop(context),
-                      ),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(widget.post.userName, style: const TextStyle(fontFamily: 'Inter', fontSize: 14, fontWeight: FontWeight.w600, color: Colors.white)),
-                            Text(widget.post.timeAgo, style: const TextStyle(fontFamily: 'Inter', fontSize: 11, color: Colors.white70)),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-
-            // Bottom caption
-            if (widget.post.text != null && widget.post.text!.isNotEmpty)
-              Positioned(
-                bottom: 0, left: 0, right: 0,
                 child: AnimatedOpacity(
-                  opacity: _showControls ? 1.0 : 0.0,
+                  opacity: _videoCtrl!.value.isPlaying ? 0.0 : 1.0,
                   duration: const Duration(milliseconds: 200),
                   child: Container(
-                    decoration: const BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.bottomCenter,
-                        end: Alignment.topCenter,
-                        colors: [Colors.black87, Colors.transparent],
-                      ),
+                    width: 64, height: 64,
+                    decoration: BoxDecoration(
+                      color: Colors.black45,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white, width: 2),
                     ),
-                    padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
-                    child: Text(
-                      widget.post.text!,
-                      style: const TextStyle(fontFamily: 'Inter', fontSize: 13, color: Colors.white, height: 1.5),
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                    child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 36),
                   ),
                 ),
               ),
@@ -131,20 +103,41 @@ class _PostFullscreenScreenState extends State<PostFullscreenScreen> {
     );
   }
 
-  Widget get _placeholder => Container(
-    color: AppColors.primaryMint,
-    child: Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            widget.post.mediaType == 'video' ? Icons.videocam_rounded : Icons.image_rounded,
-            size: 60, color: AppColors.primary.withOpacity(0.5),
-          ),
-          const SizedBox(height: 10),
-          const Text('Media not available', style: TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.grey500)),
-        ],
-      ),
+  Widget get _placeholder => Center(
+    child: Image.asset(
+      'assets/icons/app_icon.png',
+      width: 120,
+      height: 120,
+      fit: BoxFit.contain,
     ),
   );
+}
+
+class _TextPostThumbnail extends StatelessWidget {
+  final String text;
+  const _TextPostThumbnail({required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: MediaQuery.of(context).size.width * 0.9,
+      padding: const EdgeInsets.all(32),
+      decoration: BoxDecoration(
+        color: AppColors.primaryLight.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: Colors.white12, width: 1),
+      ),
+      child: Text(
+        text,
+        textAlign: TextAlign.center,
+        style: const TextStyle(
+          fontFamily: 'Inter',
+          fontSize: 20,
+          fontWeight: FontWeight.w500,
+          color: Colors.white,
+          height: 1.6,
+        ),
+      ),
+    );
+  }
 }

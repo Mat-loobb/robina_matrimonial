@@ -1,7 +1,7 @@
 class ApiConstants {
-  // ✅ Production — Render live URL
-  static const String baseUrl = 'https://robina-fastapi.onrender.com';
-  static const String wsBase = 'wss://robina-fastapi.onrender.com';
+  // ✅ Production — VPS
+  static const String baseUrl = 'http://187.127.154.92';
+  static const String wsBase = 'ws://187.127.154.92';
 
   // Auth
   static const String signup = '/auth/signup';
@@ -42,8 +42,8 @@ class ApiConstants {
   // Chat
   static const String conversations = '/chat/conversations';
   static const String sendMessage = '/chat/send';
-  static const String sendMedia = '/chat/send-media'; // ← yeh add hua
-  static const String chatWs = 'wss://robina-fastapi.onrender.com/chat/ws';
+  static const String sendMedia = '/chat/send-media';
+  static const String chatWs = 'ws://187.127.154.92/chat/ws';
 
   // Notifications
   static const String notifications = '/notifications/';
@@ -57,12 +57,4 @@ class ApiConstants {
   static const String subscribe = '/premium/subscribe';
   static const String mySubscription = '/premium/my-subscription';
   static const String cancelSubscription = '/premium/cancel';
-
-  // Calls
-  static const String callToken = '/calls/token';
-  static const String initiateCall = '/calls/initiate';
-  static const String callHistory = '/calls/history';
-  static const String callAccept = '/calls/accept';
-  static const String callEnd = '/calls/end';
-  static const String callMarkSeen = '/calls/mark-seen';
 }

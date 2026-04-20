@@ -22,6 +22,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
   String _countryCode = '+92';
   String _gender = '';
+  DateTime? _dateOfBirth;
   bool _isLoading = false;
 
   @override
@@ -34,11 +35,41 @@ class _SignUpScreenState extends State<SignUpScreen> {
     super.dispose();
   }
 
+  String _fmtDate(DateTime dt) {
+    return '${dt.day.toString().padLeft(2, '0')}/${dt.month.toString().padLeft(2, '0')}/${dt.year}';
+  }
+
+  Future<void> _pickDOB() async {
+    final now = DateTime.now();
+    final minAge = DateTime(now.year - 18, now.month, now.day);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: DateTime(2000, 1, 1),
+      firstDate: DateTime(1950),
+      lastDate: minAge,
+      helpText: 'Select Date of Birth',
+      builder: (context, child) => Theme(
+        data: Theme.of(context).copyWith(
+          colorScheme: const ColorScheme.light(
+            primary: AppColors.primary,
+            onPrimary: Colors.white,
+            onSurface: Colors.black87,
+          ),
+        ),
+        child: child!,
+      ),
+    );
+    if (picked != null) setState(() => _dateOfBirth = picked);
+  }
+
   void _createAccount() async {
     if (!_formKey.currentState!.validate()) return;
     if (_gender.isEmpty) {
-      showAppSnackBar(context, 'Please select your gender',
-          isError: true);
+      showAppSnackBar(context, 'Please select your gender', isError: true);
+      return;
+    }
+    if (_dateOfBirth == null) {
+      showAppSnackBar(context, 'Please select your date of birth', isError: true);
       return;
     }
 
@@ -51,6 +82,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
       countryCode: _countryCode,
       password: _passwordController.text,
       gender: _gender.toLowerCase(),
+      dateOfBirth: _dateOfBirth!,
     );
 
     if (!mounted) return;
@@ -81,15 +113,11 @@ class _SignUpScreenState extends State<SignUpScreen> {
       isScrollControlled: true,
       useSafeArea: true,
       shape: const RoundedRectangleBorder(
-        borderRadius:
-        BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (_) => Padding(
         padding: EdgeInsets.fromLTRB(
-            20,
-            16,
-            20,
-            MediaQuery.of(context).padding.bottom + 16),
+            20, 16, 20, MediaQuery.of(context).padding.bottom + 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -102,15 +130,10 @@ class _SignUpScreenState extends State<SignUpScreen> {
             ),
             const Align(
               alignment: Alignment.centerLeft,
-              child: Text(
-                'Select Gender',
-                style: TextStyle(
-                  fontFamily: 'Inter',
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.black,
-                ),
-              ),
+              child: Text('Select Gender',
+                  style: TextStyle(
+                      fontFamily: 'Inter', fontSize: 14,
+                      fontWeight: FontWeight.w700, color: AppColors.black)),
             ),
             const SizedBox(height: 12),
             ...['Male', 'Female'].map((g) => GestureDetector(
@@ -120,17 +143,12 @@ class _SignUpScreenState extends State<SignUpScreen> {
               },
               child: Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                    vertical: 12, horizontal: 14),
+                padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
                 margin: const EdgeInsets.only(bottom: 8),
                 decoration: BoxDecoration(
-                  color: _gender == g
-                      ? AppColors.primaryLight
-                      : AppColors.white,
+                  color: _gender == g ? AppColors.primaryLight : AppColors.white,
                   border: Border.all(
-                    color: _gender == g
-                        ? AppColors.primary
-                        : AppColors.grey200,
+                    color: _gender == g ? AppColors.primary : AppColors.grey200,
                     width: 1.5,
                   ),
                   borderRadius: BorderRadius.circular(10),
@@ -138,30 +156,19 @@ class _SignUpScreenState extends State<SignUpScreen> {
                 child: Row(
                   children: [
                     Icon(
-                      g == 'Male'
-                          ? Icons.male_rounded
-                          : Icons.female_rounded,
+                      g == 'Male' ? Icons.male_rounded : Icons.female_rounded,
                       size: 18,
-                      color: _gender == g
-                          ? AppColors.primary
-                          : AppColors.grey500,
+                      color: _gender == g ? AppColors.primary : AppColors.grey500,
                     ),
                     const SizedBox(width: 10),
-                    Text(
-                      g,
-                      style: TextStyle(
-                        fontFamily: 'Inter',
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                        color: _gender == g
-                            ? AppColors.primary
-                            : AppColors.black,
-                      ),
-                    ),
+                    Text(g,
+                        style: TextStyle(
+                            fontFamily: 'Inter', fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                            color: _gender == g ? AppColors.primary : AppColors.black)),
                     if (_gender == g) ...[
                       const Spacer(),
-                      const Icon(Icons.check_rounded,
-                          color: AppColors.primary, size: 16),
+                      const Icon(Icons.check_rounded, color: AppColors.primary, size: 16),
                     ],
                   ],
                 ),
@@ -179,15 +186,8 @@ class _SignUpScreenState extends State<SignUpScreen> {
       body: Stack(
         fit: StackFit.expand,
         children: [
-          // ✅ Real signup background image
-          Image.asset(
-            'assets/images/signup_bg.jpg',
-            fit: BoxFit.cover,
-            width: double.infinity,
-            height: double.infinity,
-          ),
-
-          // ✅ Green mirror overlay — top light, bottom dark
+          Image.asset('assets/images/signup_bg.jpg',
+              fit: BoxFit.cover, width: double.infinity, height: double.infinity),
           Container(
             decoration: BoxDecoration(
               gradient: LinearGradient(
@@ -200,32 +200,22 @@ class _SignUpScreenState extends State<SignUpScreen> {
               ),
             ),
           ),
-
-          // ✅ Content column
           Column(
             children: [
-              SizedBox(
-                  height: MediaQuery.of(context).padding.top + 8),
-
-              // ✅ Top bar with back button + logo
+              SizedBox(height: MediaQuery.of(context).padding.top + 8),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 child: Row(
                   children: [
                     IconButton(
-                      icon: const Icon(
-                          Icons.arrow_back_ios_new_rounded,
-                          color: AppColors.white,
-                          size: 20),
+                      icon: const Icon(Icons.arrow_back_ios_new_rounded,
+                          color: AppColors.white, size: 20),
                       onPressed: () => Navigator.of(context).pop(),
                     ),
                     Expanded(
                       child: Center(
-                        child: Image.asset(
-                          'assets/images/logo.png',
-                          height: 60,
-                          fit: BoxFit.contain,
-                        ),
+                        child: Image.asset('assets/images/logo.png',
+                            height: 60, fit: BoxFit.contain),
                       ),
                     ),
                     const SizedBox(width: 48),
@@ -233,8 +223,6 @@ class _SignUpScreenState extends State<SignUpScreen> {
                 ),
               ),
               const SizedBox(height: 10),
-
-              // ✅ White form card
               Expanded(
                 child: Container(
                   decoration: const BoxDecoration(
@@ -244,38 +232,27 @@ class _SignUpScreenState extends State<SignUpScreen> {
                       topRight: Radius.circular(26),
                     ),
                     border: Border(
-                      top: BorderSide(
-                          color: AppColors.primaryMint, width: 2),
-                    ),
+                        top: BorderSide(color: AppColors.primaryMint, width: 2)),
                   ),
                   child: SingleChildScrollView(
-                    padding:
-                    const EdgeInsets.fromLTRB(20, 22, 20, 28),
+                    padding: const EdgeInsets.fromLTRB(20, 22, 20, 28),
                     child: Form(
                       key: _formKey,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'Join Robina',
-                            style: TextStyle(
-                              fontFamily: 'Inter',
-                              fontSize: 18,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.black,
-                            ),
-                          ),
+                          const Text('Join Robina',
+                              style: TextStyle(
+                                  fontFamily: 'Inter', fontSize: 18,
+                                  fontWeight: FontWeight.w700, color: AppColors.black)),
                           const SizedBox(height: 18),
                           CustomTextField(
                             label: 'Full Name',
                             hint: 'Enter your full name',
                             controller: _nameController,
-                            validator: (v) =>
-                            v == null || v.trim().isEmpty
+                            validator: (v) => v == null || v.trim().isEmpty
                                 ? 'Full name is required'
-                                : v.trim().length < 2
-                                ? 'Name too short'
-                                : null,
+                                : v.trim().length < 2 ? 'Name too short' : null,
                           ),
                           const SizedBox(height: 14),
                           CustomTextField(
@@ -284,69 +261,53 @@ class _SignUpScreenState extends State<SignUpScreen> {
                             controller: _emailController,
                             keyboardType: TextInputType.emailAddress,
                             validator: (v) {
-                              if (v == null || v.isEmpty)
-                                return 'Email is required';
+                              if (v == null || v.isEmpty) return 'Email is required';
                               if (!v.contains('@') || !v.contains('.'))
                                 return 'Enter a valid email';
                               return null;
                             },
                           ),
                           const SizedBox(height: 14),
-                          const Text(
-                            'WhatsApp Number',
-                            style: TextStyle(
-                              fontFamily: 'Inter',
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.grey700,
-                            ),
-                          ),
+                          const Text('WhatsApp Number',
+                              style: TextStyle(
+                                  fontFamily: 'Inter', fontSize: 12,
+                                  fontWeight: FontWeight.w600, color: AppColors.grey700)),
                           const SizedBox(height: 6),
                           Container(
                             decoration: BoxDecoration(
-                              border: Border.all(
-                                  color: AppColors.primary, width: 1.5),
+                              border: Border.all(color: AppColors.primary, width: 1.5),
                               borderRadius: BorderRadius.circular(10),
                             ),
                             child: Row(
                               children: [
                                 CountryCodePicker(
-                                  onChanged: (c) => setState(() =>
-                                  _countryCode = c.dialCode ?? '+92'),
+                                  onChanged: (c) => setState(
+                                          () => _countryCode = c.dialCode ?? '+92'),
                                   initialSelection: 'PK',
-                                  favorite: const [
-                                    'PK', 'GB', 'US', 'AE', 'SA'
-                                  ],
+                                  favorite: const ['PK', 'GB', 'US', 'AE', 'SA'],
                                   showCountryOnly: false,
                                   showOnlyCountryWhenClosed: false,
                                   alignLeft: false,
                                   textStyle: const TextStyle(
-                                    fontFamily: 'Inter',
-                                    fontSize: 13,
-                                    color: AppColors.black,
-                                  ),
+                                      fontFamily: 'Inter', fontSize: 13,
+                                      color: AppColors.black),
                                 ),
                                 SizedBox(
-                                  height: 28,
-                                  child: VerticalDivider(
-                                      color: AppColors.grey300, width: 1),
-                                ),
+                                    height: 28,
+                                    child: VerticalDivider(
+                                        color: AppColors.grey300, width: 1)),
                                 Expanded(
                                   child: TextFormField(
                                     controller: _phoneController,
                                     keyboardType: TextInputType.phone,
                                     style: const TextStyle(
-                                      fontFamily: 'Inter',
-                                      fontSize: 13,
-                                      color: AppColors.black,
-                                    ),
+                                        fontFamily: 'Inter', fontSize: 13,
+                                        color: AppColors.black),
                                     decoration: const InputDecoration(
                                       hintText: '3001234567',
                                       hintStyle: TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: 13,
-                                        color: AppColors.grey400,
-                                      ),
+                                          fontFamily: 'Inter', fontSize: 13,
+                                          color: AppColors.grey400),
                                       border: InputBorder.none,
                                       enabledBorder: InputBorder.none,
                                       focusedBorder: InputBorder.none,
@@ -366,15 +327,12 @@ class _SignUpScreenState extends State<SignUpScreen> {
                             ),
                           ),
                           const SizedBox(height: 14),
-                          const Text(
-                            'Gender',
-                            style: TextStyle(
-                              fontFamily: 'Inter',
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.grey700,
-                            ),
-                          ),
+
+                          // ── Gender ──────────────────────────────
+                          const Text('Gender',
+                              style: TextStyle(
+                                  fontFamily: 'Inter', fontSize: 12,
+                                  fontWeight: FontWeight.w600, color: AppColors.grey700)),
                           const SizedBox(height: 6),
                           GestureDetector(
                             onTap: _showGenderPicker,
@@ -382,44 +340,76 @@ class _SignUpScreenState extends State<SignUpScreen> {
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 12, vertical: 13),
                               decoration: BoxDecoration(
-                                border: Border.all(
-                                    color: AppColors.primary, width: 1.5),
+                                border: Border.all(color: AppColors.primary, width: 1.5),
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: Row(
                                 children: [
                                   Text(
-                                    _gender.isEmpty
-                                        ? 'Select Gender'
-                                        : _gender,
+                                    _gender.isEmpty ? 'Select Gender' : _gender,
                                     style: TextStyle(
-                                      fontFamily: 'Inter',
-                                      fontSize: 13,
-                                      color: _gender.isEmpty
-                                          ? AppColors.grey400
-                                          : AppColors.black,
-                                    ),
+                                        fontFamily: 'Inter', fontSize: 13,
+                                        color: _gender.isEmpty
+                                            ? AppColors.grey400 : AppColors.black),
                                   ),
                                   const Spacer(),
-                                  const Icon(
-                                      Icons.keyboard_arrow_down_rounded,
-                                      color: AppColors.grey500,
-                                      size: 18),
+                                  const Icon(Icons.keyboard_arrow_down_rounded,
+                                      color: AppColors.grey500, size: 18),
                                 ],
                               ),
                             ),
                           ),
                           const SizedBox(height: 14),
+
+                          // ── Date of Birth ────────────────────────
+                          const Text('Date of Birth',
+                              style: TextStyle(
+                                  fontFamily: 'Inter', fontSize: 12,
+                                  fontWeight: FontWeight.w600, color: AppColors.grey700)),
+                          const SizedBox(height: 6),
+                          GestureDetector(
+                            onTap: _pickDOB,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 13),
+                              decoration: BoxDecoration(
+                                border: Border.all(color: AppColors.primary, width: 1.5),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(Icons.calendar_today_rounded,
+                                      size: 16,
+                                      color: _dateOfBirth == null
+                                          ? AppColors.grey400 : AppColors.primary),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    _dateOfBirth == null
+                                        ? 'Select Date of Birth'
+                                        : _fmtDate(_dateOfBirth!),
+                                    style: TextStyle(
+                                        fontFamily: 'Inter', fontSize: 13,
+                                        color: _dateOfBirth == null
+                                            ? AppColors.grey400 : AppColors.black),
+                                  ),
+                                  const Spacer(),
+                                  const Icon(Icons.keyboard_arrow_down_rounded,
+                                      color: AppColors.grey500, size: 18),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+
+                          // ── Password ─────────────────────────────
                           CustomTextField(
                             label: 'Password',
                             hint: 'Create password',
                             controller: _passwordController,
                             isPassword: true,
                             validator: (v) {
-                              if (v == null || v.isEmpty)
-                                return 'Password is required';
-                              if (v.length < 8)
-                                return 'At least 8 characters required';
+                              if (v == null || v.isEmpty) return 'Password is required';
+                              if (v.length < 8) return 'At least 8 characters required';
                               return null;
                             },
                           ),
@@ -442,58 +432,44 @@ class _SignUpScreenState extends State<SignUpScreen> {
                             width: double.infinity,
                             height: 46,
                             child: ElevatedButton(
-                              onPressed:
-                              _isLoading ? null : _createAccount,
+                              onPressed: _isLoading ? null : _createAccount,
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: AppColors.primary,
                                 disabledBackgroundColor:
                                 AppColors.primary.withOpacity(0.7),
                                 elevation: 0,
                                 shape: RoundedRectangleBorder(
-                                    borderRadius:
-                                    BorderRadius.circular(10)),
+                                    borderRadius: BorderRadius.circular(10)),
                               ),
                               child: _isLoading
                                   ? const SizedBox(
-                                width: 20, height: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: AppColors.white,
-                                ),
-                              )
-                                  : const Text(
-                                'Create Account',
-                                style: TextStyle(
-                                  fontFamily: 'Inter',
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.white,
-                                ),
-                              ),
+                                  width: 20, height: 20,
+                                  child: CircularProgressIndicator(
+                                      strokeWidth: 2, color: AppColors.white))
+                                  : const Text('Create Account',
+                                  style: TextStyle(
+                                      fontFamily: 'Inter', fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.white)),
                             ),
                           ),
                           const SizedBox(height: 16),
                           Center(
                             child: GestureDetector(
-                              onTap: () =>
-                                  Navigator.of(context).pop(),
+                              onTap: () => Navigator.of(context).pop(),
                               child: RichText(
                                 text: const TextSpan(
                                   text: 'Already have an account? ',
                                   style: TextStyle(
-                                    fontFamily: 'Inter',
-                                    fontSize: 13,
-                                    color: AppColors.grey600,
-                                  ),
+                                      fontFamily: 'Inter', fontSize: 13,
+                                      color: AppColors.grey600),
                                   children: [
                                     TextSpan(
                                       text: 'Sign In',
                                       style: TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppColors.primary,
-                                      ),
+                                          fontFamily: 'Inter', fontSize: 13,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppColors.primary),
                                     ),
                                   ],
                                 ),

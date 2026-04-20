@@ -348,14 +348,15 @@ class _MatchesScreenState extends State<MatchesScreen> {
                           arguments: m,
                         ),
                     onMessage: () =>
-                        Navigator.of(context)
-                            .pushNamed(
+                        Navigator.of(context).pushNamed(
                           AppRoutes.chat,
                           arguments: {
-                            'name': m[
-                            'full_name'] ??
-                                '',
+                            'name': m['full_name'] ?? '',
                             'userId': userId,
+                            'photoUrl': m['profile_photo'] ?? '',
+                            'conversationId': '',
+                            'lastSeen': '',
+                            'userCode': m['user_code'] ?? '',
                           },
                         ),
                     onInterest: () =>
@@ -445,28 +446,26 @@ class _MatchCard extends StatelessWidget {
                 Container(
                   height: 180,
                   width: double.infinity,
-                  decoration: BoxDecoration(
+                  child: AppNetworkImage(
+                    url: photoUrl,
+                    width: double.infinity,
+                    height: 180,
                     borderRadius: const BorderRadius.only(
                       topLeft: Radius.circular(14),
                       topRight: Radius.circular(14),
                     ),
-                    color: avatarColor.withOpacity(0.13),
+                    errorWidget: Container(
+                      height: 180, width: double.infinity,
+                      decoration: BoxDecoration(
+                        borderRadius: const BorderRadius.only(
+                          topLeft: Radius.circular(14),
+                          topRight: Radius.circular(14),
+                        ),
+                        color: avatarColor.withValues(alpha: 0.13),
+                      ),
+                      child: _avatarWidget(),
+                    ),
                   ),
-                  child: photoUrl != null
-                      ? ClipRRect(
-                    borderRadius:
-                    const BorderRadius.only(
-                      topLeft: Radius.circular(14),
-                      topRight: Radius.circular(14),
-                    ),
-                    child: Image.network(
-                      photoUrl,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) =>
-                          _avatarWidget(),
-                    ),
-                  )
-                      : _avatarWidget(),
                 ),
                 // Match badge
                 Positioned(
@@ -500,7 +499,7 @@ class _MatchCard extends StatelessWidget {
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         color: Colors.black
-                            .withOpacity(0.25),
+                            .withValues(alpha: 0.25),
                       ),
                       child: const Icon(
                           Icons.share_outlined,
@@ -549,14 +548,24 @@ class _MatchCard extends StatelessWidget {
               crossAxisAlignment:
               CrossAxisAlignment.start,
               children: [
-                Text(
-                  name,
-                  style: const TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.black,
-                  ),
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        name,
+                        style: const TextStyle(
+                          fontFamily: 'Inter',
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.black,
+                        ),
+                      ),
+                    ),
+                    if ((match['verification_status'] ?? 'none').toString().toLowerCase() == 'verified') ...[
+                      const SizedBox(width: 4),
+                      const BlueTick(size: 14),
+                    ],
+                  ],
                 ),
                 const SizedBox(height: 2),
                 Text(

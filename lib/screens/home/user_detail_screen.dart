@@ -109,6 +109,11 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
     final photoUrl = _fullProfile?['profile_photo'];
     final firstName = _displayName.split(' ').first;
 
+    // ✅ NEW
+    final userCode = _fullProfile?['user_code'] ?? '';
+
+    final verStatus = _fullProfile?['verification_status'] ?? 'none';
+
     return Scaffold(
       backgroundColor: AppColors.white,
       appBar: CustomAppBar(title: firstName),
@@ -122,17 +127,16 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
                 // ── Photo / Avatar Header ──
                 Stack(
                   children: [
-                    Container(
+                    AppNetworkImage(
+                      url: photoUrl,
                       width: double.infinity,
                       height: 200,
-                      color: _avatarColor().withOpacity(0.12),
-                      child: photoUrl != null
-                          ? Image.network(
-                        photoUrl,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => _avatarWidget(),
-                      )
-                          : _avatarWidget(),
+                      errorWidget: Container(
+                        width: double.infinity,
+                        height: 200,
+                        color: _avatarColor().withValues(alpha: 0.12),
+                        child: _avatarWidget(),
+                      ),
                     ),
                     Positioned(
                       top: 10, left: 12,
@@ -170,12 +174,23 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
                       Center(
                         child: Column(
                           children: [
-                            Text(_displayName,
-                                style: const TextStyle(
-                                  fontFamily: 'Inter', fontSize: 18,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.primary,
-                                )),
+                            // ✅ NEW — Name + Blue tick + Yellow tick
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(_displayName,
+                                    style: const TextStyle(
+                                      fontFamily: 'Inter', fontSize: 18,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.primary,
+                                    )),
+                                if (verStatus == 'verified') ...[
+                                  const SizedBox(width: 4),
+                                  const Icon(Icons.verified,
+                                      color: Colors.blue, size: 18),
+                                ],
+                              ],
+                            ),
                             const SizedBox(height: 3),
                             Text(
                               _displayAge > 0 ? '$_displayAge years old' : '',
@@ -184,6 +199,25 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
                                 color: AppColors.grey600,
                               ),
                             ),
+                            // ✅ NEW — User Code
+                            if (userCode.isNotEmpty) ...[
+                              const SizedBox(height: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: AppColors.primaryLight,
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
+                                      color: AppColors.primary.withValues(alpha: 0.3)),
+                                ),
+                                child: Text(userCode,
+                                    style: const TextStyle(
+                                        fontFamily: 'Inter', fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.primary)),
+                              ),
+                            ],
                           ],
                         ),
                       ),
@@ -263,7 +297,7 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
                 border: const Border(top: BorderSide(color: AppColors.grey200)),
                 boxShadow: [
                   BoxShadow(
-                      color: Colors.black.withOpacity(0.06),
+                      color: Colors.black.withValues(alpha: 0.06),
                       blurRadius: 8,
                       offset: const Offset(0, -2)),
                 ],
@@ -279,6 +313,10 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
                           arguments: {
                             'name': _displayName,
                             'userId': widget.userId,
+                            'photoUrl': _fullProfile?['profile_photo'] ?? '',
+                            'conversationId': '',
+                            'lastSeen': '',
+                            'userCode': userCode,
                           },
                         ),
                         icon: const Icon(Icons.chat_bubble_outline_rounded,

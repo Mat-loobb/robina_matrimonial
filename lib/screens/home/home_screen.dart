@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:percent_indicator/circular_percent_indicator.dart';
 import 'package:provider/provider.dart';
+import '../../providers/chat_provider.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/app_constants.dart';
 import '../../utils/api_constants.dart';
@@ -14,7 +16,7 @@ import '../matches/matches_screen.dart';
 import '../inbox/inbox_screen.dart';
 import '../social/social_screen.dart';
 import '../profile/my_profile_screen.dart';
-
+import 'ai_chatbot_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -26,10 +28,6 @@ class _HomeScreenState extends State<HomeScreen> {
   int _selectedIndex = 0;
 
   int _unreadNotifs = 0;
-  int _unreadMsgs = 0;
-  int _missedCalls = 0;
-  bool _inboxTabOpened = false; 
-  int get _inboxCount => _unreadMsgs + _missedCalls;
 
   @override
   void initState() {
@@ -41,7 +39,6 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _loadDotCounts() async {
-    // Notification unread count
     try {
       final notifResult = await NotificationService.getNotifications();
       if (notifResult['success'] && mounted) {
@@ -49,32 +46,6 @@ class _HomeScreenState extends State<HomeScreen> {
         setState(() => _unreadNotifs = notifs.where((n) => n['is_read'] == false).length);
       }
     } catch (_) {}
-
-    // FIX: Unread messages — total count
-    try {
-      final convResult = await ApiClient.get(ApiConstants.conversations);
-      if (mounted) {
-        final convs = List.from(convResult.data ?? []);
-        int total = 0;
-        for (final c in convs) { total += (c['unread_count'] ?? 0) as int; }
-        setState(() => _unreadMsgs = total);
-      }
-    } catch (_) {}
-
-    // FIX: Missed calls — sirf tab load karo jab inbox tab nahi khula
-    if (!_inboxTabOpened) {
-      try {
-        final callResult = await ApiClient.get('/calls/history');
-        if (mounted && !_inboxTabOpened) {
-          final calls = List.from(callResult.data ?? []);
-          final missed = calls.where((c) =>
-          c['status'] == 'missed' &&
-              c['is_outgoing'] == false &&
-              (c['is_seen'] == false || c['is_seen'] == null)).length;
-          setState(() => _missedCalls = missed);
-        }
-      } catch (_) {}
-    }
   }
 
   Future<bool> _onWillPop() async {
@@ -85,24 +56,27 @@ class _HomeScreenState extends State<HomeScreen> {
   void _onTabTap(int i) {
     setState(() {
       _selectedIndex = i;
-      // FIX: Inbox tab open → clear counts permanently
-      if (i == 2) {
-        _unreadMsgs = 0;
-        _missedCalls = 0;
-        _inboxTabOpened = true; // ab dobara reload nahi hoga
-      }
     });
-    // Inbox tab pe reload mat karo — counts clear ho gaye
     if (i != 2) _loadDotCounts();
   }
 
   @override
   Widget build(BuildContext context) {
     final profileProvider = context.watch<ProfileProvider>();
+    final chatProvider = context.watch<ChatProvider>();
     final photoUrl = profileProvider.myProfile?['profile_photo'];
+    
+    final int inboxCount = chatProvider.unreadCount;
 
-    return WillPopScope(
-      onWillPop: _onWillPop,
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (bool didPop, dynamic result) async {
+        if (didPop) return;
+        final shouldPop = await _onWillPop();
+        if (shouldPop) {
+          SystemNavigator.pop();
+        }
+      },
       child: Scaffold(
         backgroundColor: AppColors.white,
         body: IndexedStack(
@@ -120,10 +94,22 @@ class _HomeScreenState extends State<HomeScreen> {
             const MyProfileScreen(),
           ],
         ),
+        // ✅ Smaller Floating AI Chatbot Button
+        floatingActionButton: _selectedIndex == 0 ? SizedBox(
+          width: 46,
+          height: 46,
+          child: FloatingActionButton(
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AiChatbotScreen())),
+            backgroundColor: AppColors.primary,
+            elevation: 4,
+            shape: const CircleBorder(),
+            child: const Icon(Icons.auto_awesome, color: Colors.white, size: 20),
+          ),
+        ) : null,
         bottomNavigationBar: Container(
           decoration: BoxDecoration(
             border: const Border(top: BorderSide(color: AppColors.grey200, width: 1)),
-            boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.06), blurRadius: 8, offset: const Offset(0, -2))],
+            boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 8, offset: const Offset(0, -2))],
           ),
           child: BottomNavigationBar(
             currentIndex: _selectedIndex,
@@ -141,35 +127,31 @@ class _HomeScreenState extends State<HomeScreen> {
             items: [
               const BottomNavigationBarItem(icon: Icon(Icons.home_outlined), activeIcon: Icon(Icons.home_rounded), label: 'Home'),
               const BottomNavigationBarItem(icon: Icon(Icons.favorite_border_rounded), activeIcon: Icon(Icons.favorite_rounded), label: 'Matches'),
-
-              // FIX: Inbox badge with number
               BottomNavigationBarItem(
                   icon: Stack(clipBehavior: Clip.none, children: [
                     const Icon(Icons.chat_bubble_outline_rounded),
-                    if (_inboxCount > 0) Positioned(right: -6, top: -4,
+                    if (inboxCount > 0) Positioned(right: -6, top: -4,
                         child: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
                             decoration: BoxDecoration(color: Colors.red, borderRadius: BorderRadius.circular(10)),
                             constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
-                            child: Text(_inboxCount > 99 ? '99+' : '$_inboxCount',
+                            child: Text(inboxCount > 99 ? '99+' : '$inboxCount',
                                 style: const TextStyle(fontFamily: 'Inter', fontSize: 9, fontWeight: FontWeight.w700, color: Colors.white),
                                 textAlign: TextAlign.center))),
                   ]),
                   activeIcon: Stack(clipBehavior: Clip.none, children: [
                     const Icon(Icons.chat_bubble_rounded),
-                    if (_inboxCount > 0) Positioned(right: -6, top: -4,
+                    if (inboxCount > 0) Positioned(right: -6, top: -4,
                         child: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
                             decoration: BoxDecoration(color: Colors.red, borderRadius: BorderRadius.circular(10)),
                             constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
-                            child: Text(_inboxCount > 99 ? '99+' : '$_inboxCount',
+                            child: Text(inboxCount > 99 ? '99+' : '$inboxCount',
                                 style: const TextStyle(fontFamily: 'Inter', fontSize: 9, fontWeight: FontWeight.w700, color: Colors.white),
                                 textAlign: TextAlign.center))),
                   ]),
                   label: 'Inbox'),
-
               const BottomNavigationBarItem(icon: Icon(Icons.group_outlined), activeIcon: Icon(Icons.group_rounded), label: 'Social'),
-
               BottomNavigationBarItem(
                   icon: _NavProfileIcon(photoUrl: photoUrl, isActive: false),
                   activeIcon: _NavProfileIcon(photoUrl: photoUrl, isActive: true),
@@ -190,20 +172,24 @@ class _NavProfileIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (photoUrl != null && photoUrl!.isNotEmpty) {
-      return Container(
-          width: 28, height: 28,
-          decoration: BoxDecoration(shape: BoxShape.circle,
-              border: Border.all(color: isActive ? AppColors.primary : AppColors.grey400, width: isActive ? 2 : 1.5)),
-          child: ClipOval(child: Image.network(photoUrl!, fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => Icon(isActive ? Icons.person_rounded : Icons.person_outline_rounded,
-                  size: 20, color: isActive ? AppColors.primary : AppColors.grey400))));
+      return AppNetworkImage(
+        url: photoUrl,
+        width: 28,
+        height: 28,
+        borderRadius: BorderRadius.circular(14),
+        placeholder: _buildPlaceholder(),
+        errorWidget: _buildPlaceholder(),
+      );
     }
     return Icon(isActive ? Icons.person_rounded : Icons.person_outline_rounded,
         size: 26, color: isActive ? AppColors.primary : AppColors.grey400);
   }
+
+  Widget _buildPlaceholder() {
+    return Icon(isActive ? Icons.person_rounded : Icons.person_outline_rounded,
+        size: 20, color: isActive ? AppColors.primary : AppColors.grey400);
+  }
 }
-
-
 
 class _HomeTab extends StatefulWidget {
   final VoidCallback onGoToMatches;
@@ -225,14 +211,11 @@ class _HomeTabState extends State<_HomeTab> {
   int _profileViews = 0, _matchesCount = 0, _interestsCount = 0;
   int _avgMatchScore = 0;
 
-  // Filters State
   int _ageMin = 18, _ageMax = 35;
   int _heightMin = 150, _heightMax = 200;
   String _city = '', _caste = '', _education = '', _maritalStatus = '';
   final List<String> _chips = ['All', 'Age', 'City', 'Caste', 'Education', 'Marital', 'Height'];
   String _activeChip = 'All';
-
-  bool get _anyFilterActive => _ageMin != 18 || _ageMax != 35 || _heightMin != 150 || _heightMax != 200 || _city.isNotEmpty || _caste.isNotEmpty || _education.isNotEmpty || _maritalStatus.isNotEmpty;
 
   String _chipLabel(String chip) {
     if (chip == 'Age') return (_ageMin != 18 || _ageMax != 35) ? '$_ageMin-$_ageMax yrs' : 'Age';
@@ -278,7 +261,6 @@ class _HomeTabState extends State<_HomeTab> {
     if (result['success']) {
       final data = result['data'];
       final profiles = List<Map<String, dynamic>>.from(data['profiles'] ?? []);
-      // Calculate real average match score from profiles
       int avgScore = 0;
       if (profiles.isNotEmpty) {
         final total = profiles.fold<int>(0, (sum, p) => sum + ((p['match_score'] ?? 0) as int));
@@ -339,23 +321,23 @@ class _HomeTabState extends State<_HomeTab> {
               if (chip == 'Height') { _heightMin = 150; _heightMax = 200; }
             });
             setState(() {});
-          }, child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), decoration: BoxDecoration(color: AppColors.error.withOpacity(0.1), borderRadius: BorderRadius.circular(8)), child: const Text('Clear', style: TextStyle(fontFamily: 'Inter', fontSize: 12, color: AppColors.error, fontWeight: FontWeight.w600))))
+          }, child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), decoration: BoxDecoration(color: AppColors.error.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(8)), child: const Text('Clear', style: TextStyle(fontFamily: 'Inter', fontSize: 12, color: AppColors.error, fontWeight: FontWeight.w600))))
         ]),
         const SizedBox(height: 18),
         if (chip == 'Age') Row(children: [
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('Min Age', style: TextStyle(fontFamily: 'Inter', fontSize: 12, color: AppColors.grey600)), const SizedBox(height: 6), DropdownButtonFormField<int>(value: _ageMin, style: const TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.black), items: List.generate(63, (i) => i + 18).map((a) => DropdownMenuItem(value: a, child: Text('$a'))).toList(), onChanged: (v) => setSheet(() => _ageMin = v!))])),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('Min Age', style: TextStyle(fontFamily: 'Inter', fontSize: 12, color: AppColors.grey600)), const SizedBox(height: 6), DropdownButtonFormField<int>(initialValue: _ageMin, style: const TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.black), items: List.generate(63, (i) => i + 18).map((a) => DropdownMenuItem(value: a, child: Text('$a'))).toList(), onChanged: (v) => setSheet(() => _ageMin = v!))])),
           const Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: Text('to', style: TextStyle(color: AppColors.grey500))),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('Max Age', style: TextStyle(fontFamily: 'Inter', fontSize: 12, color: AppColors.grey600)), const SizedBox(height: 6), DropdownButtonFormField<int>(value: _ageMax, style: const TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.black), items: List.generate(63, (i) => i + 18).map((a) => DropdownMenuItem(value: a, child: Text('$a'))).toList(), onChanged: (v) => setSheet(() => _ageMax = v!))])),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('Max Age', style: TextStyle(fontFamily: 'Inter', fontSize: 12, color: AppColors.grey600)), const SizedBox(height: 6), DropdownButtonFormField<int>(initialValue: _ageMax, style: const TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.black), items: List.generate(63, (i) => i + 18).map((a) => DropdownMenuItem(value: a, child: Text('$a'))).toList(), onChanged: (v) => setSheet(() => _ageMax = v!))])),
         ]),
         if (chip == 'Height') Row(children: [
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('Min (cm)', style: TextStyle(fontFamily: 'Inter', fontSize: 12, color: AppColors.grey600)), const SizedBox(height: 6), TextFormField(initialValue: '$_heightMin', keyboardType: TextInputType.number, style: const TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.black), onChanged: (v) => setSheet(() => _heightMin = int.tryParse(v) ?? 150))])),
           const Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: Text('to', style: TextStyle(color: AppColors.grey500))),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('Max (cm)', style: TextStyle(fontFamily: 'Inter', fontSize: 12, color: AppColors.grey600)), const SizedBox(height: 6), TextFormField(initialValue: '$_heightMax', keyboardType: TextInputType.number, style: const TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.black), onChanged: (v) => setSheet(() => _heightMax = int.tryParse(v) ?? 200))])),
         ]),
-        if (chip == 'City') DropdownButtonFormField<String>(value: _city.isEmpty ? 'Any City' : _city, style: const TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.black), items: ['Any City', ...AppConstants.pakistaniCities].map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(), onChanged: (v) => setSheet(() => _city = v == 'Any City' ? '' : v!)),
-        if (chip == 'Caste') DropdownButtonFormField<String>(value: _caste.isEmpty ? 'Any Caste' : _caste, style: const TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.black), items: ['Any Caste', ...AppConstants.muslimCastes].map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(), onChanged: (v) => setSheet(() => _caste = v == 'Any Caste' ? '' : v!)),
-        if (chip == 'Education') DropdownButtonFormField<String>(value: _education.isEmpty ? 'Any Education' : _education, style: const TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.black), items: ['Any Education', ...AppConstants.educationLevels].map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(), onChanged: (v) => setSheet(() => _education = v == 'Any Education' ? '' : v!)),
-        if (chip == 'Marital') DropdownButtonFormField<String>(value: _maritalStatus.isEmpty ? 'Any Status' : _maritalStatus, style: const TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.black), items: ['Any Status', ...AppConstants.maritalStatuses].map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(), onChanged: (v) => setSheet(() => _maritalStatus = v == 'Any Status' ? '' : v!)),
+        if (chip == 'City') DropdownButtonFormField<String>(initialValue: _city.isEmpty ? 'Any City' : _city, style: const TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.black), items: ['Any City', ...AppConstants.pakistaniCities].map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(), onChanged: (v) => setSheet(() => _city = v == 'Any City' ? '' : v!)),
+        if (chip == 'Caste') DropdownButtonFormField<String>(initialValue: _caste.isEmpty ? 'Any Caste' : _caste, style: const TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.black), items: ['Any Caste', ...AppConstants.muslimCastes].map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(), onChanged: (v) => setSheet(() => _caste = v == 'Any Caste' ? '' : v!)),
+        if (chip == 'Education') DropdownButtonFormField<String>(initialValue: _education.isEmpty ? 'Any Education' : _education, style: const TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.black), items: ['Any Education', ...AppConstants.educationLevels].map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(), onChanged: (v) => setSheet(() => _education = v == 'Any Education' ? '' : v!)),
+        if (chip == 'Marital') DropdownButtonFormField<String>(initialValue: _maritalStatus.isEmpty ? 'Any Status' : _maritalStatus, style: const TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.black), items: ['Any Status', ...AppConstants.maritalStatuses].map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(), onChanged: (v) => setSheet(() => _maritalStatus = v == 'Any Status' ? '' : v!)),
         const SizedBox(height: 20),
         SizedBox(width: double.infinity, height: 46, child: ElevatedButton(onPressed: () { setState(() {}); Navigator.pop(context); _loadData(); }, style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))), child: const Text('Apply Filter', style: TextStyle(fontFamily: 'Inter', fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.white))))
     ])))));
@@ -384,16 +366,20 @@ class _HomeTabState extends State<_HomeTab> {
                 child: Row(children: [
                   GestureDetector(
                       onTap: () => Navigator.of(context).pushNamed(AppRoutes.myProfile),
-                      child: Container(width: 40, height: 40,
+                      child: AppNetworkImage(
+                        url: widget.profilePhotoUrl,
+                        width: 40,
+                        height: 40,
+                        borderRadius: BorderRadius.circular(20),
+                        errorWidget: Container(
+                          width: 40, height: 40,
                           decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.white30, width: 2)),
-                          child: widget.profilePhotoUrl != null && widget.profilePhotoUrl!.isNotEmpty
-                              ? ClipOval(child: Image.network(widget.profilePhotoUrl!, fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) => const Icon(Icons.person_rounded, color: AppColors.white, size: 22)))
-                              : const Icon(Icons.person_rounded, color: AppColors.white, size: 22))),
+                          child: const Icon(Icons.person_rounded, color: AppColors.white, size: 22),
+                        ),
+                      )),
                   const SizedBox(width: 10),
                   Expanded(child: Text('Assalamu Alaikum, $firstName',
                       style: const TextStyle(fontFamily: 'Inter', fontSize: 15, fontWeight: FontWeight.w600, color: AppColors.white))),
-                  // FIX: Notification bell with count number
                   GestureDetector(
                       onTap: () {
                         widget.onNotifRead();
@@ -415,7 +401,6 @@ class _HomeTabState extends State<_HomeTab> {
               ),
             ),
           ),
-
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -498,7 +483,6 @@ class _HomeTabState extends State<_HomeTab> {
               ]),
             ),
           ),
-
           if (_isLoading)
             const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.symmetric(vertical: 40), child: Center(child: CircularProgressIndicator(color: AppColors.primary))))
           else if (_hasError)
@@ -528,14 +512,20 @@ class _HomeTabState extends State<_HomeTab> {
                         final p = matches[i];
                         return _HomeProfileCard(
                           profile: p,
-                          onMessage: () => Navigator.of(context).pushNamed(AppRoutes.chat, arguments: {'name': p['full_name'] ?? '', 'userId': p['user_id'] ?? ''}),
+                          onMessage: () => Navigator.of(context).pushNamed(AppRoutes.chat, arguments: {
+                            'name': p['full_name'] ?? '',
+                            'userId': p['user_id'] ?? '',
+                            'photoUrl': p['profile_photo'] ?? '',
+                            'conversationId': '',
+                            'lastSeen': '',
+                            'userCode': p['user_code'] ?? '',
+                          }),
                           onViewProfile: () => Navigator.of(context).pushNamed(AppRoutes.userDetail, arguments: p),
                           onInterest: () => showAppSnackBar(context, 'Interest sent to ${p['full_name']}!'),
                         );
                       },
                       childCount: matches.length))),
-
-          const SliverToBoxAdapter(child: SizedBox(height: 24)),
+          const SliverToBoxAdapter(child: SizedBox(height: 80)),
         ],
       ),
     );
@@ -554,7 +544,7 @@ class _AiMatchCard extends StatelessWidget {
         decoration: BoxDecoration(
             gradient: const LinearGradient(colors: [AppColors.primary, AppColors.primaryDark], begin: Alignment.topLeft, end: Alignment.bottomRight),
             borderRadius: BorderRadius.circular(12),
-            boxShadow: [BoxShadow(color: AppColors.primary.withOpacity(0.3), blurRadius: 10, offset: const Offset(0, 3))]),
+            boxShadow: [BoxShadow(color: AppColors.primary.withValues(alpha: 0.3), blurRadius: 10, offset: const Offset(0, 3))]),
         child: Row(children: [
           const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('AI Match Score', style: TextStyle(fontFamily: 'Inter', fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.white)),
@@ -586,7 +576,7 @@ class _StatBox extends StatelessWidget {
                 decoration: BoxDecoration(
                     color: AppColors.white, borderRadius: BorderRadius.circular(10),
                     border: Border.all(color: AppColors.primaryMint),
-                    boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 4)]),
+                    boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 4)]),
                 child: Column(children: [
                   Text('$count', style: const TextStyle(fontFamily: 'Inter', fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.primary)),
                   const SizedBox(height: 1),
@@ -626,18 +616,21 @@ class _HomeProfileCard extends StatelessWidget {
     return Container(
         margin: const EdgeInsets.only(bottom: 14),
         decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), color: AppColors.white,
-            boxShadow: [BoxShadow(color: AppColors.black.withOpacity(0.07), blurRadius: 10, offset: const Offset(0, 3))]),
+            boxShadow: [BoxShadow(color: AppColors.black.withValues(alpha: 0.07), blurRadius: 10, offset: const Offset(0, 3))]),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           GestureDetector(onTap: onViewProfile,
               child: Stack(children: [
-                Container(height: 190, width: double.infinity,
-                    decoration: BoxDecoration(
-                        borderRadius: const BorderRadius.only(topLeft: Radius.circular(16), topRight: Radius.circular(16)),
-                        color: _avatarColor().withOpacity(0.13)),
-                    child: photoUrl != null
-                        ? ClipRRect(borderRadius: const BorderRadius.only(topLeft: Radius.circular(16), topRight: Radius.circular(16)),
-                        child: Image.network(photoUrl, fit: BoxFit.cover, errorBuilder: (_, __, ___) => _avatarWidget()))
-                        : _avatarWidget()),
+                AppNetworkImage(
+                  url: photoUrl,
+                  width: double.infinity,
+                  height: 190,
+                  borderRadius: const BorderRadius.only(topLeft: Radius.circular(16), topRight: Radius.circular(16)),
+                  errorWidget: Container(
+                    height: 190, width: double.infinity,
+                    color: _avatarColor().withValues(alpha: 0.13),
+                    child: _avatarWidget(),
+                  ),
+                ),
                 Positioned(top: 10, left: 10,
                     child: Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                         decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(20)),
@@ -653,7 +646,17 @@ class _HomeProfileCard extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(name, style: const TextStyle(fontFamily: 'Inter', fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.black)),
+              Row(
+                children: [
+                  Flexible(
+                    child: Text(name, style: const TextStyle(fontFamily: 'Inter', fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.black)),
+                  ),
+                  if ((profile['verification_status'] ?? 'none').toString().toLowerCase() == 'verified') ...[
+                    const SizedBox(width: 4),
+                    const BlueTick(size: 14),
+                  ],
+                ],
+              ),
               const SizedBox(height: 2),
               Text([if (age != null) '$age yrs', if (education.isNotEmpty) education, if (profession.isNotEmpty) profession].join(' · '),
                   style: const TextStyle(fontFamily: 'Inter', fontSize: 11, color: AppColors.grey600), overflow: TextOverflow.ellipsis),

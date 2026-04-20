@@ -4,14 +4,15 @@ class PostModel {
   final String userName;
   final String userCity;
   final String? userPhotoUrl;
+  final String? userCode;
+  final String? verificationStatus; // ✅ NEW
   final String? text;
   final String? mediaUrl;
-  final String mediaType; // 'text' | 'image' | 'video'
+  final String mediaType;
   final int likeCount;
   final int commentCount;
   final bool isLiked;
-  final bool isFollowing;
-  final int matchScore;
+  final bool isMine;
   final DateTime createdAt;
   final List<CommentModel> previewComments;
 
@@ -21,22 +22,52 @@ class PostModel {
     required this.userName,
     required this.userCity,
     this.userPhotoUrl,
+    this.userCode,
+    this.verificationStatus, // ✅ NEW
     this.text,
     this.mediaUrl,
     this.mediaType = 'text',
     this.likeCount = 0,
     this.commentCount = 0,
     this.isLiked = false,
-    this.isFollowing = false,
-    this.matchScore = 0,
+    this.isMine = false,
     required this.createdAt,
     this.previewComments = const [],
   });
 
+  factory PostModel.fromJson(Map<String, dynamic> json) {
+    DateTime parsedDate = DateTime.tryParse(json['created_at'] ?? '') ?? DateTime.now();
+    if (!parsedDate.isUtc) {
+      parsedDate = DateTime.parse("${json['created_at']}Z").toLocal();
+    } else {
+      parsedDate = parsedDate.toLocal();
+    }
+
+    return PostModel(
+      id: json['id'] ?? '',
+      userId: json['user_id'] ?? '',
+      userName: json['user_name'] ?? 'Unknown',
+      userCity: json['user_city'] ?? '',
+      userPhotoUrl: json['user_photo'],
+      userCode: json['user_code'],
+      verificationStatus: json['verification_status'], // ✅ NEW
+      text: json['text'],
+      mediaUrl: json['media_url'],
+      mediaType: json['media_type'] ?? 'text',
+      likeCount: json['like_count'] ?? 0,
+      commentCount: json['comment_count'] ?? 0,
+      isLiked: json['is_liked'] ?? false,
+      isMine: json['is_mine'] ?? false,
+      createdAt: parsedDate,
+      previewComments: (json['preview_comments'] as List<dynamic>? ?? [])
+          .map((c) => CommentModel.fromJson(c))
+          .toList(),
+    );
+  }
+
   PostModel copyWith({
     bool? isLiked,
     int? likeCount,
-    bool? isFollowing,
     int? commentCount,
     List<CommentModel>? previewComments,
   }) {
@@ -46,25 +77,29 @@ class PostModel {
       userName: userName,
       userCity: userCity,
       userPhotoUrl: userPhotoUrl,
+      userCode: userCode,
+      verificationStatus: verificationStatus, // ✅ NEW
       text: text,
       mediaUrl: mediaUrl,
       mediaType: mediaType,
       likeCount: likeCount ?? this.likeCount,
       commentCount: commentCount ?? this.commentCount,
       isLiked: isLiked ?? this.isLiked,
-      isFollowing: isFollowing ?? this.isFollowing,
-      matchScore: matchScore,
+      isMine: isMine,
       createdAt: createdAt,
       previewComments: previewComments ?? this.previewComments,
     );
   }
 
   String get timeAgo {
-    final diff = DateTime.now().difference(createdAt);
-    if (diff.inMinutes < 1) return 'Just now';
+    final now = DateTime.now();
+    final diff = now.difference(createdAt);
+    if (diff.inSeconds < 0) return 'Just now';
+    if (diff.inSeconds < 60) return 'Just now';
     if (diff.inMinutes < 60) return '${diff.inMinutes} min ago';
     if (diff.inHours < 24) return '${diff.inHours} hr ago';
-    return '${diff.inDays} days ago';
+    if (diff.inDays < 7) return '${diff.inDays} days ago';
+    return '${createdAt.day}/${createdAt.month}/${createdAt.year}';
   }
 
   String get initials {
@@ -80,6 +115,11 @@ class CommentModel {
   final String userName;
   final String? userPhotoUrl;
   final String text;
+  final int likeCount;
+  final bool isLiked;
+  final bool isMine;
+  final String? parentId;
+  final List<CommentModel> replies;
   final DateTime createdAt;
 
   CommentModel({
@@ -88,15 +128,61 @@ class CommentModel {
     required this.userName,
     this.userPhotoUrl,
     required this.text,
+    this.likeCount = 0,
+    this.isLiked = false,
+    this.isMine = false,
+    this.parentId,
+    this.replies = const [],
     required this.createdAt,
   });
 
+  factory CommentModel.fromJson(Map<String, dynamic> json) {
+    DateTime parsedDate = DateTime.tryParse(json['created_at'] ?? '') ?? DateTime.now();
+    if (!parsedDate.isUtc) {
+      parsedDate = DateTime.parse("${json['created_at']}Z").toLocal();
+    } else {
+      parsedDate = parsedDate.toLocal();
+    }
+
+    return CommentModel(
+      id: json['id'] ?? '',
+      userId: json['user_id'] ?? '',
+      userName: json['user_name'] ?? 'Unknown',
+      userPhotoUrl: json['user_photo'],
+      text: json['text'] ?? '',
+      likeCount: json['like_count'] ?? 0,
+      isLiked: json['is_liked'] ?? false,
+      isMine: json['is_mine'] ?? false,
+      parentId: json['parent_id'],
+      replies: (json['replies'] as List<dynamic>? ?? [])
+          .map((r) => CommentModel.fromJson(r))
+          .toList(),
+      createdAt: parsedDate,
+    );
+  }
+
+  CommentModel copyWith({bool? isLiked, int? likeCount}) {
+    return CommentModel(
+      id: id,
+      userId: userId,
+      userName: userName,
+      userPhotoUrl: userPhotoUrl,
+      text: text,
+      likeCount: likeCount ?? this.likeCount,
+      isLiked: isLiked ?? this.isLiked,
+      isMine: isMine,
+      parentId: parentId,
+      replies: replies,
+      createdAt: createdAt,
+    );
+  }
+
   String get timeAgo {
     final diff = DateTime.now().difference(createdAt);
-    if (diff.inMinutes < 1) return 'Just now';
-    if (diff.inMinutes < 60) return '${diff.inMinutes} min ago';
-    if (diff.inHours < 24) return '${diff.inHours} hr ago';
-    return '${diff.inDays} days ago';
+    if (diff.inSeconds < 60) return 'Just now';
+    if (diff.inMinutes < 60) return '${diff.inMinutes}m';
+    if (diff.inHours < 24) return '${diff.inHours}h';
+    return '${diff.inDays}d';
   }
 
   String get initials {
@@ -106,55 +192,51 @@ class CommentModel {
   }
 }
 
-class SocialUserModel {
+class SocialProfileModel {
   final String userId;
-  final String name;
+  final String userName;
+  final String userCode;
   final String city;
-  final String? photoUrl;
-  final int matchScore;
+  final String? photo;
+  final String? verificationStatus; // ✅ NEW
   final int postsCount;
-  final int followersCount;
-  final int followingCount;
-  final bool isFollowing;
-  final String? bio;
-  final String profession;
-  final int age;
+  final int totalLikes;
+  final int totalComments;
+  final List<PostModel> posts;
 
-  SocialUserModel({
+  SocialProfileModel({
     required this.userId,
-    required this.name,
+    required this.userName,
+    required this.userCode,
     required this.city,
-    this.photoUrl,
-    this.matchScore = 0,
-    this.postsCount = 0,
-    this.followersCount = 0,
-    this.followingCount = 0,
-    this.isFollowing = false,
-    this.bio,
-    this.profession = '',
-    this.age = 0,
+    this.photo,
+    this.verificationStatus, // ✅ NEW
+    required this.postsCount,
+    required this.totalLikes,
+    required this.totalComments,
+    required this.posts,
   });
 
-  String get initials {
-    final parts = name.trim().split(' ');
-    if (parts.length >= 2) return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
-    return name.isNotEmpty ? name[0].toUpperCase() : '?';
+  factory SocialProfileModel.fromJson(Map<String, dynamic> json) {
+    return SocialProfileModel(
+      userId: json['user_id'] ?? '',
+      userName: json['user_name'] ?? '',
+      userCode: json['user_code'] ?? '',
+      city: json['city'] ?? '',
+      photo: json['photo'],
+      verificationStatus: json['verification_status'], // ✅ NEW
+      postsCount: json['posts_count'] ?? 0,
+      totalLikes: json['total_likes'] ?? 0,
+      totalComments: json['total_comments'] ?? 0,
+      posts: (json['posts'] as List<dynamic>? ?? [])
+          .map((p) => PostModel.fromJson(p))
+          .toList(),
+    );
   }
 
-  SocialUserModel copyWith({bool? isFollowing, int? followersCount}) {
-    return SocialUserModel(
-      userId: userId,
-      name: name,
-      city: city,
-      photoUrl: photoUrl,
-      matchScore: matchScore,
-      postsCount: postsCount,
-      followersCount: followersCount ?? this.followersCount,
-      followingCount: followingCount,
-      isFollowing: isFollowing ?? this.isFollowing,
-      bio: bio,
-      profession: profession,
-      age: age,
-    );
+  String get initials {
+    final parts = userName.trim().split(' ');
+    if (parts.length >= 2) return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
+    return userName.isNotEmpty ? userName[0].toUpperCase() : '?';
   }
 }

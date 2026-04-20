@@ -3,6 +3,7 @@ import '../../theme/app_theme.dart';
 import '../../utils/app_constants.dart';
 import '../../widgets/common_widgets.dart';
 import '../../services/interest_service.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 
 class InterestRequestsScreen extends StatefulWidget {
   const InterestRequestsScreen({super.key});
@@ -441,6 +442,10 @@ class _InterestRequestsScreenState
                           arguments: {
                             'name': senderName,
                             'userId': senderId,
+                            'photoUrl': r['sender_photo'] ?? r['sender_profile_photo'] ?? '',
+                            'conversationId': '',
+                            'lastSeen': '',
+                            'userCode': '',
                           },
                         ),
                   ),
@@ -593,7 +598,7 @@ class _RequestCard extends StatelessWidget {
         border: Border.all(color: AppColors.grey200),
         boxShadow: [
           BoxShadow(
-              color: Colors.black.withOpacity(0.04),
+              color: Colors.black.withValues(alpha: 0.04),
               blurRadius: 6),
         ],
       ),
@@ -607,7 +612,7 @@ class _RequestCard extends StatelessWidget {
                   radius: 24,
                   backgroundColor: AppColors.primaryLight,
                   backgroundImage: photoUrl.isNotEmpty
-                      ? NetworkImage(photoUrl)
+                      ? CachedNetworkImageProvider(photoUrl)
                       : null,
                   child: photoUrl.isEmpty
                       ? Text(
@@ -630,14 +635,24 @@ class _RequestCard extends StatelessWidget {
                     crossAxisAlignment:
                     CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        _displayName,
-                        style: const TextStyle(
-                          fontFamily: 'Inter',
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.black,
-                        ),
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              _displayName,
+                              style: const TextStyle(
+                                fontFamily: 'Inter',
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.black,
+                              ),
+                            ),
+                          ),
+                          if ((request['sender_verification_status'] ?? 'none').toString().toLowerCase() == 'verified') ...[
+                            const SizedBox(width: 4),
+                            const BlueTick(size: 14),
+                          ],
+                        ],
                       ),
                       const SizedBox(height: 2),
                       Text(
@@ -661,7 +676,7 @@ class _RequestCard extends StatelessWidget {
                               vertical: 2),
                           decoration: BoxDecoration(
                             color: _statusColor
-                                .withOpacity(0.1),
+                                .withValues(alpha: 0.1),
                             borderRadius:
                             BorderRadius.circular(6),
                           ),

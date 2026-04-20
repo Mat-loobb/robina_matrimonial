@@ -11,6 +11,7 @@ import '../../providers/auth_provider.dart';
 import '../../services/api_client.dart';
 import '../../utils/api_constants.dart';
 import '../profile_setup/profile_setup_screen.dart';
+import 'verification_screen.dart';
 
 class MyProfileScreen extends StatefulWidget {
   const MyProfileScreen({super.key});
@@ -23,10 +24,9 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
   Map<String, dynamic>? _profile;
   bool _isLoading = true;
   bool _hasError = false;
-
-  // ✅ FIX 2: Local file for instant preview
   File? _localPhoto;
   bool _isUploadingPhoto = false;
+  bool _isVerifying = false;
 
   @override
   void initState() {
@@ -41,6 +41,7 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
     });
 
     final result = await ProfileService.getMyProfile();
+    debugPrint('PROFILE verification_status: ${result['data']?['verification_status']}');
 
     if (!mounted) return;
 
@@ -57,7 +58,6 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
     }
   }
 
-  // ✅ FIX 2: Pick image → instantly show local file → upload in background
   Future<void> _pickAndUploadPhoto() async {
     try {
       final picker = ImagePicker();
@@ -69,7 +69,6 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
 
       final file = File(picked.path);
 
-      // ✅ Instantly show local image — no loading wait
       setState(() {
         _localPhoto = file;
         _isUploadingPhoto = true;
@@ -80,12 +79,11 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
       if (!mounted) return;
 
       if (result['success']) {
-        // ✅ After upload, refresh profile to get network URL
         final profileResult = await ProfileService.getMyProfile();
         if (mounted && profileResult['success']) {
           setState(() {
             _profile = profileResult['data'];
-            _localPhoto = null; // clear local, use network now
+            _localPhoto = null;
             _isUploadingPhoto = false;
           });
         } else {
@@ -93,15 +91,12 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
         }
         if (mounted) showAppSnackBar(context, 'Photo updated!');
       } else {
-        // ✅ Upload failed — revert local preview
         setState(() {
           _localPhoto = null;
           _isUploadingPhoto = false;
         });
         if (mounted)
-          showAppSnackBar(
-              context, result['message'] ?? 'Upload failed',
-              isError: true);
+          showAppSnackBar(context, result['message'] ?? 'Upload failed', isError: true);
       }
     } catch (e) {
       if (mounted) {
@@ -109,13 +104,19 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
           _localPhoto = null;
           _isUploadingPhoto = false;
         });
-        showAppSnackBar(context, 'Failed to pick image',
-            isError: true);
+        showAppSnackBar(context, 'Failed to pick image', isError: true);
       }
     }
   }
 
-  // ✅ Edit profile bottom sheet — FIX 1: camera icon se photo pick, photo tap se nahi
+  void _handleVerificationClick() {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => VerificationScreen(
+        profile: _profile ?? {},
+        onRefresh: _loadProfile,
+      ),
+    )).then((_) => _loadProfile()); // ✅ back aane per reload
+  }
   void _showEditProfile() {
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -462,93 +463,27 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
     );
   }
 
-  void _showPrivacyPolicy(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: AppColors.white,
-      isScrollControlled: true,
-      useSafeArea: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius:
-        BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (_) => DraggableScrollableSheet(
-        initialChildSize: 0.85,
-        maxChildSize: 0.95,
-        minChildSize: 0.5,
-        expand: false,
-        builder: (_, ctrl) => Column(
-          children: [
-            Container(
-              width: 40, height: 4,
-              margin:
-              const EdgeInsets.symmetric(vertical: 12),
-              decoration: BoxDecoration(
-                  color: AppColors.grey300,
-                  borderRadius: BorderRadius.circular(2)),
-            ),
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 20),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text('Privacy Policy',
-                    style: TextStyle(
-                      fontFamily: 'Inter',
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.black,
-                    )),
-              ),
-            ),
-            const Divider(color: AppColors.grey200),
-            Expanded(
-              child: ListView(
-                controller: ctrl,
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 20, vertical: 8),
-                children: const [
-                  _PolicySection(
-                    title: 'Data Collection',
-                    body:
-                    'We collect information you provide directly to us, such as your name, email, profile details, and preferences.',
-                  ),
-                  _PolicySection(
-                    title: 'How We Use Your Data',
-                    body:
-                    'Your data is used to match you with compatible partners and improve your experience.',
-                  ),
-                  _PolicySection(
-                    title: 'Data Security',
-                    body:
-                    'We implement industry-standard encryption to protect your personal information.',
-                  ),
-                  _PolicySection(
-                    title: 'Third Parties',
-                    body:
-                    'We do not sell or share your personal data with third parties without your consent.',
-                  ),
-                  _PolicySection(
-                    title: 'Contact Us',
-                    body:
-                    'For privacy concerns, contact us at privacy@robina.pk',
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+  String _fmtJoined(String? s) {
+    if (s == null || s.isEmpty) return '';
+    try {
+      final dt = DateTime.parse(s);
+      const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+      return 'Joined ${months[dt.month - 1]} ${dt.year}';
+    } catch (_) { return ''; }
   }
 
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
-    final name =
-        _profile?['full_name'] ?? auth.fullName ?? 'User';
+    final name = _profile?['full_name'] ?? auth.fullName ?? 'User';
     final city = _profile?['city'] ?? '';
     final age = _profile?['age'];
     final networkPhoto = _profile?['profile_photo'];
+    final userCode = _profile?['user_code'] ?? '';
+    final verStatus = (_profile?['verification_status'] ?? 'none').toString().toLowerCase();
+    final joinedText = _fmtJoined(_profile?['created_at']);
+
+    final isBlueTick = verStatus == 'verified';
 
     return Scaffold(
       backgroundColor: AppColors.white,
@@ -573,29 +508,20 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
         ],
       ),
       body: _isLoading
-          ? const Center(
-          child: CircularProgressIndicator(
-              color: AppColors.primary))
+          ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
           : _hasError
           ? Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.wifi_off_rounded,
-                size: 44, color: AppColors.grey300),
+            const Icon(Icons.wifi_off_rounded, size: 44, color: AppColors.grey300),
             const SizedBox(height: 12),
             const Text('Could not load profile',
-                style: TextStyle(
-                  fontFamily: 'Inter',
-                  fontSize: 13,
-                  color: AppColors.grey500,
-                )),
+                style: TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.grey500)),
             const SizedBox(height: 12),
             TextButton(
               onPressed: _loadProfile,
-              child: const Text('Retry',
-                  style: TextStyle(
-                      color: AppColors.primary)),
+              child: const Text('Retry', style: TextStyle(color: AppColors.primary)),
             ),
           ],
         ),
@@ -604,117 +530,80 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
         color: AppColors.primary,
         onRefresh: _loadProfile,
         child: SingleChildScrollView(
-          physics:
-          const AlwaysScrollableScrollPhysics(),
+          physics: const AlwaysScrollableScrollPhysics(),
           child: Column(
             children: [
               // ── Header ──
               Padding(
-                padding: const EdgeInsets.fromLTRB(
-                    24, 28, 24, 20),
+                padding: const EdgeInsets.fromLTRB(24, 28, 24, 20),
                 child: Column(
                   children: [
                     Stack(
                       children: [
-                        // ✅ FIX 1: No GestureDetector on photo — only camera button tappable
                         Container(
                           width: 96, height: 96,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            border: Border.all(
-                                color: AppColors.primary,
-                                width: 2.5),
-                            color:
-                            AppColors.primaryLight,
+                            border: Border.all(color: AppColors.primary, width: 2.5),
+                            color: AppColors.primaryLight,
                           ),
                           child: Stack(
                             fit: StackFit.expand,
                             children: [
-                              // ✅ FIX 2: Show local file instantly
-                              ClipOval(
-                                child: _localPhoto != null
-                                    ? Image.file(
-                                  _localPhoto!,
-                                  fit: BoxFit.cover,
-                                )
-                                    : networkPhoto != null
-                                    ? Image.network(
-                                  networkPhoto,
-                                  fit: BoxFit
-                                      .cover,
-                                  errorBuilder:
-                                      (_, __,
-                                      ___) =>
-                                  const Icon(
-                                    Icons
-                                        .person_rounded,
-                                    size: 52,
-                                    color: AppColors
-                                        .primary,
-                                  ),
-                                )
-                                    : const Icon(
-                                    Icons
-                                        .person_rounded,
-                                    size: 52,
-                                    color: AppColors
-                                        .primary),
-                              ),
-                              // ✅ Upload progress overlay
+                              if (_localPhoto != null)
+                                ClipOval(child: Image.file(_localPhoto!, fit: BoxFit.cover))
+                              else
+                                AppNetworkImage(
+                                  url: networkPhoto,
+                                  width: 96, height: 96,
+                                  borderRadius: BorderRadius.circular(48),
+                                  errorWidget: const Icon(Icons.person_rounded, size: 52, color: AppColors.primary),
+                                ),
                               if (_isUploadingPhoto)
                                 ClipOval(
                                   child: Container(
-                                    color: Colors.black
-                                        .withOpacity(0.35),
+                                    color: Colors.black.withOpacity(0.35),
                                     child: const Center(
-                                      child: SizedBox(
-                                        width: 24,
-                                        height: 24,
-                                        child:
-                                        CircularProgressIndicator(
-                                          strokeWidth: 2.5,
-                                          color: AppColors
-                                              .white,
-                                        ),
-                                      ),
+                                      child: SizedBox(width: 24, height: 24,
+                                          child: CircularProgressIndicator(strokeWidth: 2.5, color: AppColors.white)),
                                     ),
                                   ),
                                 ),
                             ],
                           ),
                         ),
-                        // ✅ FIX 1: Only camera button triggers pick
                         Positioned(
                           bottom: 2, right: 2,
                           child: GestureDetector(
-                            onTap: _isUploadingPhoto
-                                ? null
-                                : _pickAndUploadPhoto,
+                            onTap: _isUploadingPhoto ? null : _pickAndUploadPhoto,
                             child: Container(
                               width: 28, height: 28,
-                              decoration:
-                              const BoxDecoration(
-                                color: AppColors.primary,
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Icon(
-                                  Icons
-                                      .camera_alt_rounded,
-                                  color: AppColors.white,
-                                  size: 14),
+                              decoration: const BoxDecoration(color: AppColors.primary, shape: BoxShape.circle),
+                              child: const Icon(Icons.camera_alt_rounded, color: AppColors.white, size: 14),
                             ),
                           ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 12),
-                    Text(name,
-                        style: const TextStyle(
-                          fontFamily: 'Inter',
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.primary,
-                        )),
+
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(name,
+                            style: const TextStyle(
+                              fontFamily: 'Inter',
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.primary,
+                            )),
+                        if (isBlueTick) ...[
+                          const SizedBox(width: 4),
+                          const Icon(Icons.verified, color: Colors.blue, size: 18),
+                        ],
+                      ],
+                    ),
+
                     const SizedBox(height: 3),
                     Text(
                       [
@@ -727,35 +616,46 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                         color: AppColors.grey500,
                       ),
                     ),
+
+                    if (userCode.isNotEmpty || joinedText.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          if (userCode.isNotEmpty)
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: AppColors.primaryLight,
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(color: AppColors.primary.withOpacity(0.3)),
+                              ),
+                              child: Text(userCode,
+                                  style: const TextStyle(fontFamily: 'Inter', fontSize: 11,
+                                      fontWeight: FontWeight.w600, color: AppColors.primary)),
+                            ),
+                          if (userCode.isNotEmpty && joinedText.isNotEmpty)
+                            const SizedBox(width: 8),
+                          if (joinedText.isNotEmpty)
+                            Text(joinedText,
+                                style: const TextStyle(fontFamily: 'Inter', fontSize: 11, color: AppColors.grey500)),
+                        ],
+                      ),
+                    ],
+
                     const SizedBox(height: 16),
                     SizedBox(
                       height: 38,
                       child: OutlinedButton.icon(
                         onPressed: _showEditProfile,
-                        icon: const Icon(
-                            Icons.edit_outlined,
-                            size: 14,
-                            color: AppColors.primary),
-                        label: const Text(
-                            'Edit Profile',
-                            style: TextStyle(
-                              fontFamily: 'Inter',
-                              fontSize: 13,
-                              fontWeight:
-                              FontWeight.w600,
-                              color: AppColors.primary,
-                            )),
+                        icon: const Icon(Icons.edit_outlined, size: 14, color: AppColors.primary),
+                        label: const Text('Edit Profile',
+                            style: TextStyle(fontFamily: 'Inter', fontSize: 13,
+                                fontWeight: FontWeight.w600, color: AppColors.primary)),
                         style: OutlinedButton.styleFrom(
-                          side: const BorderSide(
-                              color: AppColors.primary,
-                              width: 1.5),
-                          shape: RoundedRectangleBorder(
-                              borderRadius:
-                              BorderRadius.circular(
-                                  10)),
-                          padding:
-                          const EdgeInsets.symmetric(
-                              horizontal: 20),
+                          side: const BorderSide(color: AppColors.primary, width: 1.5),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
                         ),
                       ),
                     ),
@@ -765,68 +665,42 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
 
               // ── Premium Banner ──
               Padding(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 16),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: GestureDetector(
-                  onTap: () => Navigator.of(context)
-                      .pushNamed(AppRoutes.premium),
+                  onTap: () => Navigator.of(context).pushNamed(AppRoutes.premium),
                   child: Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
                       gradient: const LinearGradient(
-                        colors: [
-                          Color(0xFF1A5C35),
-                          Color(0xFF0D3D22)
-                        ],
+                        colors: [Color(0xFF1A5C35), Color(0xFF0D3D22)],
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                       ),
-                      borderRadius:
-                      BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(12),
                     ),
                     child: Row(
                       children: [
                         Container(
                           width: 36, height: 36,
                           decoration: BoxDecoration(
-                              color: Colors.white
-                                  .withOpacity(0.15),
-                              shape: BoxShape.circle),
-                          child: const Icon(
-                              Icons
-                                  .workspace_premium_rounded,
-                              color: Color(0xFFD4AF37),
-                              size: 20),
+                              color: Colors.white.withOpacity(0.15), shape: BoxShape.circle),
+                          child: const Icon(Icons.workspace_premium_rounded,
+                              color: Color(0xFFD4AF37), size: 20),
                         ),
                         const SizedBox(width: 12),
                         const Expanded(
                           child: Column(
-                            crossAxisAlignment:
-                            CrossAxisAlignment.start,
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text('Go Premium',
-                                  style: TextStyle(
-                                    fontFamily: 'Inter',
-                                    fontSize: 14,
-                                    fontWeight:
-                                    FontWeight.w700,
-                                    color: AppColors.white,
-                                  )),
-                              Text(
-                                  'Unlock unlimited messaging & more',
-                                  style: TextStyle(
-                                    fontFamily: 'Inter',
-                                    fontSize: 11,
-                                    color: Colors.white70,
-                                  )),
+                                  style: TextStyle(fontFamily: 'Inter', fontSize: 14,
+                                      fontWeight: FontWeight.w700, color: AppColors.white)),
+                              Text('Unlock unlimited messaging & more',
+                                  style: TextStyle(fontFamily: 'Inter', fontSize: 11, color: Colors.white70)),
                             ],
                           ),
                         ),
-                        const Icon(
-                            Icons
-                                .arrow_forward_ios_rounded,
-                            color: AppColors.white,
-                            size: 14),
+                        const Icon(Icons.arrow_forward_ios_rounded, color: AppColors.white, size: 14),
                       ],
                     ),
                   ),
@@ -834,56 +708,47 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
               ),
 
               const SizedBox(height: 20),
-              const Divider(
-                  color: AppColors.grey100,
-                  thickness: 6),
+              const Divider(color: AppColors.grey100, thickness: 6),
               const SizedBox(height: 8),
 
               // ── Account Settings ──
               Padding(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 16),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Column(
-                  crossAxisAlignment:
-                  CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Padding(
-                      padding: EdgeInsets.only(
-                          left: 4, bottom: 6),
+                      padding: EdgeInsets.only(left: 4, bottom: 6),
                       child: Text('Account Settings',
-                          style: TextStyle(
-                            fontFamily: 'Inter',
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.grey500,
-                            letterSpacing: 0.5,
-                          )),
+                          style: TextStyle(fontFamily: 'Inter', fontSize: 11,
+                              fontWeight: FontWeight.w600, color: AppColors.grey500, letterSpacing: 0.5)),
                     ),
+
+                    _VerificationRow(
+                      status: verStatus,
+                      isLoading: _isVerifying,
+                      onTap: _handleVerificationClick,
+                    ),
+
                     _SettRow(
                       icon: Icons.lock_outline_rounded,
                       title: 'Change Password',
-                      onTap: () =>
-                          _showChangePassword(context),
+                      onTap: () => _showChangePassword(context),
                     ),
                     _SettRow(
                       icon: Icons.settings_outlined,
                       title: 'Settings',
-                      onTap: () =>
-                          Navigator.of(context).pushNamed(
-                              AppRoutes.settings),
+                      onTap: () => Navigator.of(context).pushNamed(AppRoutes.settings),
                     ),
                     _SettRow(
                       icon: Icons.privacy_tip_outlined,
                       title: 'Privacy Policy',
-                      onTap: () =>
-                          _showPrivacyPolicy(context),
+                      onTap: () => Navigator.of(context).pushNamed(AppRoutes.privacyPolicy),
                     ),
                     _SettRow(
                       icon: Icons.help_outline_rounded,
                       title: 'Help & Support',
-                      onTap: () =>
-                          Navigator.of(context).pushNamed(
-                              AppRoutes.helpSupport),
+                      onTap: () => Navigator.of(context).pushNamed(AppRoutes.helpSupport),
                     ),
                   ],
                 ),
@@ -895,38 +760,27 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
 
               // ── Danger Zone ──
               Padding(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 16),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Column(
-                  crossAxisAlignment:
-                  CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Padding(
-                      padding: EdgeInsets.only(
-                          left: 4, bottom: 6),
+                      padding: EdgeInsets.only(left: 4, bottom: 6),
                       child: Text('Danger Zone',
-                          style: TextStyle(
-                            fontFamily: 'Inter',
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.grey500,
-                            letterSpacing: 0.5,
-                          )),
+                          style: TextStyle(fontFamily: 'Inter', fontSize: 11,
+                              fontWeight: FontWeight.w600, color: AppColors.grey500, letterSpacing: 0.5)),
                     ),
                     _SettRow(
-                      icon:
-                      Icons.delete_outline_rounded,
+                      icon: Icons.delete_outline_rounded,
                       title: 'Delete My Account',
                       isDestructive: true,
-                      onTap: () =>
-                          _confirmDeleteAccount(context),
+                      onTap: () => _confirmDeleteAccount(context),
                     ),
                     _SettRow(
                       icon: Icons.logout_rounded,
                       title: 'Logout',
                       isDestructive: true,
-                      onTap: () =>
-                          _confirmLogout(context),
+                      onTap: () => _confirmLogout(context),
                     ),
                   ],
                 ),
@@ -941,7 +795,63 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
   }
 }
 
-// ── PASS FIELD ────────────────────────────────────────────────
+class _VerificationRow extends StatelessWidget {
+  final String status;
+  final bool isLoading;
+  final VoidCallback onTap;
+  const _VerificationRow({required this.status, required this.isLoading, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    Color badgeColor;
+    String label;
+    IconData icon;
+
+    final normalized = status.toLowerCase();
+
+    switch (normalized) {
+      case 'verified':
+        badgeColor = Colors.blue;
+        label = 'Verified ✅';
+        icon = Icons.verified_rounded;
+        break;
+      case 'pending':
+        badgeColor = Colors.orange;
+        label = 'Verification Pending ⏳';
+        icon = Icons.hourglass_top_rounded;
+        break;
+      default:
+        badgeColor = AppColors.primary;
+        label = 'Get Verified';
+        icon = Icons.verified_user_outlined;
+    }
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 4),
+          child: Row(
+            children: [
+              isLoading
+                  ? const SizedBox(width: 20, height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.blue))
+                  : Icon(icon, color: badgeColor, size: 20),
+              const SizedBox(width: 14),
+              Expanded(child: Text(label,
+                  style: const TextStyle(fontFamily: 'Inter', fontSize: 13,
+                      fontWeight: FontWeight.w500, color: AppColors.black))),
+              const Icon(Icons.chevron_right_rounded, color: AppColors.grey400, size: 18),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _PassField extends StatefulWidget {
   final String label, hint;
   final TextEditingController controller;
@@ -990,24 +900,19 @@ class _PassFieldState extends State<_PassField> {
             contentPadding: const EdgeInsets.symmetric(
                 horizontal: 12, vertical: 12),
             suffixIcon: GestureDetector(
-              onTap: () =>
-                  setState(() => _obscure = !_obscure),
+              onTap: () => setState(() => _obscure = !_obscure),
               child: Icon(
-                _obscure
-                    ? Icons.visibility_off_outlined
-                    : Icons.visibility_outlined,
+                _obscure ? Icons.visibility_off_outlined : Icons.visibility_outlined,
                 color: AppColors.grey500, size: 18,
               ),
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(
-                  color: AppColors.primary, width: 1.5),
+              borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(
-                  color: AppColors.primary, width: 2),
+              borderSide: const BorderSide(color: AppColors.primary, width: 2),
             ),
           ),
         ),
@@ -1016,41 +921,6 @@ class _PassFieldState extends State<_PassField> {
   }
 }
 
-// ── POLICY SECTION ────────────────────────────────────────────
-class _PolicySection extends StatelessWidget {
-  final String title, body;
-  const _PolicySection(
-      {required this.title, required this.body});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title,
-              style: const TextStyle(
-                fontFamily: 'Inter',
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: AppColors.black,
-              )),
-          const SizedBox(height: 4),
-          Text(body,
-              style: const TextStyle(
-                fontFamily: 'Inter',
-                fontSize: 12,
-                color: AppColors.grey600,
-                height: 1.6,
-              )),
-        ],
-      ),
-    );
-  }
-}
-
-// ── SETT ROW ──────────────────────────────────────────────────
 class _SettRow extends StatelessWidget {
   final IconData icon;
   final String title;
@@ -1066,10 +936,8 @@ class _SettRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color =
-    isDestructive ? AppColors.error : AppColors.black;
-    final iconColor =
-    isDestructive ? AppColors.error : AppColors.grey600;
+    final color = isDestructive ? AppColors.error : AppColors.black;
+    final iconColor = isDestructive ? AppColors.error : AppColors.grey600;
 
     return Material(
       color: Colors.transparent,
@@ -1077,8 +945,7 @@ class _SettRow extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(8),
         child: Padding(
-          padding: const EdgeInsets.symmetric(
-              vertical: 13, horizontal: 4),
+          padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 4),
           child: Row(
             children: [
               Icon(icon, color: iconColor, size: 20),

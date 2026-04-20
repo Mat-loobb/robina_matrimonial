@@ -163,11 +163,21 @@ class _ProfileViewsScreenState extends State<ProfileViewsScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(name, style: const TextStyle(
-                                  fontFamily: 'Inter', fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.black,
-                                )),
+                                Row(
+                                  children: [
+                                    Flexible(
+                                      child: Text(name, style: const TextStyle(
+                                        fontFamily: 'Inter', fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.black,
+                                      )),
+                                    ),
+                                    if ((v['verification_status'] ?? 'none').toString().toLowerCase() == 'verified') ...[
+                                      const SizedBox(width: 4),
+                                      const BlueTick(size: 13),
+                                    ],
+                                  ],
+                                ),
                                 const SizedBox(height: 2),
                                 Text(
                                   [

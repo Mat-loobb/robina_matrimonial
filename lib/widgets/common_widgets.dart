@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:shimmer/shimmer.dart';
 import '../theme/app_theme.dart';
+import '../utils/app_constants.dart';
 
 // ─── PRIMARY BUTTON ───────────────────────────────────────────────────────────
 class PrimaryButton extends StatelessWidget {
@@ -483,19 +486,25 @@ class ConfirmDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.white,
       shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16)),
-      title: Text(title, style: AppTextStyles.h3),
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: AppColors.primary, width: 1)),
+      title: Text(title, style: AppTextStyles.h3.copyWith(color: AppColors.primary)),
       content: Text(message, style: AppTextStyles.body),
       actions: [
-        OutlinedButton(
+        TextButton(
           onPressed: () => Navigator.pop(context, false),
-          child: Text(cancelText),
+          child: Text(cancelText, style: const TextStyle(color: Colors.grey, fontWeight: FontWeight.w600)),
         ),
         ElevatedButton(
           style: ElevatedButton.styleFrom(
-            backgroundColor:
-            isDanger ? AppColors.error : AppColors.primary,
+            backgroundColor: isDanger ? AppColors.error : AppColors.primary,
+            foregroundColor: Colors.white,
+            elevation: 0,
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
           ),
           onPressed: onConfirm,
           child: Text(confirmText),
@@ -611,5 +620,178 @@ class LoadingOverlay extends StatelessWidget {
           ),
       ],
     );
+  }
+}
+
+// ─── APP NETWORK IMAGE ───────────────────────────────────────────────────────
+class AppNetworkImage extends StatelessWidget {
+  final String? url;
+  final BoxFit fit;
+  final double? width;
+  final double? height;
+  final BorderRadius? borderRadius;
+  final Widget? placeholder;
+  final Widget? errorWidget;
+
+  const AppNetworkImage({
+    super.key,
+    this.url,
+    this.fit = BoxFit.cover,
+    this.width,
+    this.height,
+    this.borderRadius,
+    this.placeholder,
+    this.errorWidget,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final effectiveContainer = Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: AppColors.grey200,
+        borderRadius: borderRadius ?? BorderRadius.zero,
+      ),
+      clipBehavior: borderRadius != null ? Clip.antiAlias : Clip.none,
+      child: (url == null || url!.isEmpty)
+          ? (errorWidget ?? _buildError())
+          : CachedNetworkImage(
+              imageUrl: url!,
+              fit: fit,
+              width: width,
+              height: height,
+              placeholder: (context, url) => placeholder ?? _buildShimmer(),
+              errorWidget: (context, url, error) => errorWidget ?? _buildError(),
+            ),
+    );
+
+    if (borderRadius != null) {
+      return ClipRRect(
+        borderRadius: borderRadius!,
+        child: effectiveContainer,
+      );
+    }
+    return effectiveContainer;
+  }
+
+  Widget _buildShimmer() {
+    return Shimmer.fromColors(
+      baseColor: AppColors.grey200,
+      highlightColor: AppColors.white,
+      child: Container(
+        width: width ?? double.infinity,
+        height: height ?? double.infinity,
+        color: AppColors.grey200,
+      ),
+    );
+  }
+
+  Widget _buildError() {
+    return Center(
+      child: Icon(
+        Icons.image_not_supported_outlined,
+        color: AppColors.grey500,
+        size: (width != null && width! < 50) ? 16 : 24,
+      ),
+    );
+  }
+}
+
+// ─── USER AVATAR ─────────────────────────────────────────────────────────────
+/// Replacement for CircleAvatar + CachedNetworkImageProvider.
+/// Handles 404 / null / empty photo URLs gracefully — no exceptions in console.
+class UserAvatar extends StatelessWidget {
+  final String? photoUrl;
+  final double radius;
+  final Color? backgroundColor;
+  final double iconSize;
+  final Color iconColor;
+  final bool showOnline;
+
+  const UserAvatar({
+    super.key,
+    this.photoUrl,
+    this.radius = 24,
+    this.backgroundColor,
+    this.iconSize = 24,
+    this.iconColor = AppColors.primary,
+    this.showOnline = false,
+  });
+
+  String _resolveUrl(String url) {
+    if (url.startsWith('http')) return url;
+    return '${AppConstants.baseUrl}/$url';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = backgroundColor ?? AppColors.primaryLight;
+    final diameter = radius * 2;
+    final hasPhoto = photoUrl != null && photoUrl!.isNotEmpty;
+
+    final avatar = ClipOval(
+      child: SizedBox(
+        width: diameter,
+        height: diameter,
+        child: hasPhoto
+            ? CachedNetworkImage(
+                imageUrl: _resolveUrl(photoUrl!),
+                fit: BoxFit.cover,
+                width: diameter,
+                height: diameter,
+                // ✅ Silent placeholder — no shimmer shake on small avatars
+                placeholder: (_, __) => Container(
+                  color: bg,
+                  child: Icon(Icons.person, color: iconColor, size: iconSize),
+                ),
+                // ✅ 404 or any error → graceful fallback icon, no crash
+                errorWidget: (_, __, ___) => Container(
+                  color: bg,
+                  child: Icon(Icons.person, color: iconColor, size: iconSize),
+                ),
+              )
+            : Container(
+                color: bg,
+                child: Icon(Icons.person, color: iconColor, size: iconSize),
+              ),
+      ),
+    );
+
+    if (!showOnline) return avatar;
+
+    return Stack(
+      children: [
+        avatar,
+        Positioned(
+          bottom: 0, right: 0,
+          child: Container(
+            width: radius * 0.55,
+            height: radius * 0.55,
+            decoration: BoxDecoration(
+              color: Colors.green,
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.white, width: 1.5),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// ─── BLUE TICK ────────────────────────────────────────────────────────────────
+class BlueTick extends StatelessWidget {
+  final double size;
+  const BlueTick({super.key, this.size = 16});
+
+  static bool shouldShow(Map<String, dynamic>? data, String key) {
+    if (data == null) return false;
+    return (data[key] ?? 'none').toString().toLowerCase() == 'verified';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Icon(Icons.verified, color: Colors.blue, size: size);
   }
 }

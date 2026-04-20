@@ -52,7 +52,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         n['is_read'] = true;
       }
     });
-    showAppSnackBar(context, 'All marked as read');
+    if (mounted) showAppSnackBar(context, 'All marked as read');
   }
 
   Future<void> _deleteSelected() async {
@@ -64,7 +64,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       _selected.clear();
       _selectMode = false;
     });
-    showAppSnackBar(context, 'Notifications deleted');
+    if (mounted) showAppSnackBar(context, 'Notifications deleted');
   }
 
   Future<void> _clearAll() async {
@@ -288,7 +288,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                         children: [
                           CircleAvatar(
                             radius: 22,
-                            backgroundColor: _typeColor(type).withOpacity(0.15),
+                            backgroundColor: _typeColor(type).withValues(alpha: 0.15),
                             child: Text(initial,
                                 style: TextStyle(
                                   fontFamily: 'Inter', fontSize: 15,

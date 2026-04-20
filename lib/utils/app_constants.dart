@@ -144,8 +144,7 @@ class AppRoutes {
   static const String interestRequests = '/interest-requests';
   static const String inbox = '/inbox';
   static const String chat = '/chat';
-  static const String audioCall = '/audio-call';
-  static const String videoCall = '/video-call';
+
   static const String matches = '/matches';
   static const String filter = '/filter';
   static const String myProfile = '/my-profile';
@@ -157,5 +156,4 @@ class AppRoutes {
   static const String privacyPolicy = '/privacy-policy';
   static const String helpSupport = '/help-support';
   static const String socialProfile = '/social-profile';
-  static const String followers = '/followers';
 }
